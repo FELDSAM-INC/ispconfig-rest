@@ -114,7 +114,7 @@
       | CAA | `caa_flag`, `caa_type`, `ca_issuer` (issue/issuewild) or `additional` (iodef) |
       | HINFO | `cpu`, `os` |
       | SPF | `allow_mx`, `allow_a`, `ipv4_address`, `ipv6_address`, `hostname`, `include`, `policy` |
-      | DMARC | `policy`, `pct`, `rua`, `ruf`, `sp`, `adkim`, `aspf` |
+      | DMARC | `policy`, `sp`, `np`, `adkim`, `aspf`, `rua`, `ruf`, `fo`, `rf`, `ri`, `pct`, `t`, `psd` |
       | NAPTR | `order`, `pref`, `naptr_flag`, `service`, `regexp`, `replacement` |
       | DS | `key_tag`, `algorithm`, `digest_type`, `digest` |
 

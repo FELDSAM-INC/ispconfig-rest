@@ -59,7 +59,7 @@ class DnsRecordMetaService
         'CAA' => ['caa_flag', 'caa_type', 'ca_issuer', 'additional'],
         'HINFO' => ['cpu', 'os'],
         'SPF' => ['allow_mx', 'allow_a', 'ipv4_address', 'ipv6_address', 'hostname', 'include', 'policy'],
-        'DMARC' => ['policy', 'pct', 'rua', 'ruf', 'sp', 'adkim', 'aspf'],
+        'DMARC' => ['policy', 'pct', 'rua', 'ruf', 'sp', 'adkim', 'aspf', 'fo', 'rf', 'ri', 'np', 't', 'psd'],
         'NAPTR' => ['order', 'pref', 'naptr_flag', 'service', 'regexp', 'replacement'],
         'DS' => ['key_tag', 'algorithm', 'digest_type', 'digest'],
     ];
@@ -276,11 +276,14 @@ class DnsRecordMetaService
     }
 
     /**
-     * Legacy dns_dmarc_edit.php::onSubmit — `v=DMARC1; ` + '; '-joined tags:
-     * p= always first; rua/ruf as comma-joined mailto: addresses; adkim/aspf
-     * only when strict (legacy omits the 'r' defaults); pct only when not
-     * 100; sp when given (the contract has no legacy 'same' sentinel — an
-     * omitted sp means "same as p", matching legacy's omission).
+     * Legacy dns_dmarc_edit.php::onSubmit — `v=DMARC1; ` + '; '-joined tags in
+     * its order: p= first; rua/ruf as comma-joined mailto: addresses; fo;
+     * adkim/aspf only when strict; rf only when iodef is asked for; pct only
+     * when not 100; ri only when not 86400; sp when given (an omitted sp means
+     * "same as p", matching legacy's 'same' sentinel). The RFC 9989 tags np,
+     * t and psd follow, each only when it differs from its default. Defaults
+     * are left out like legacy does (fo=0, adkim/aspf=r, rf=afrf, pct=100,
+     * ri=86400, t=n, psd=u).
      */
     protected function composeDmarc(array $input): string
     {
@@ -298,6 +301,11 @@ class DnsRecordMetaService
             }
         }
 
+        $fo = $this->dmarcOptions((string) ($input['fo'] ?? ''), ['0', '1', 'd', 's']);
+        if ($fo !== [] && $fo !== ['0']) {
+            $tags[] = 'fo='.implode(':', $fo);
+        }
+
         if (($input['adkim'] ?? 'r') !== 'r') {
             $tags[] = 'adkim='.$input['adkim'];
         }
@@ -306,16 +314,52 @@ class DnsRecordMetaService
             $tags[] = 'aspf='.$input['aspf'];
         }
 
+        $rf = $this->dmarcOptions((string) ($input['rf'] ?? ''), ['afrf', 'iodef']);
+        if ($rf !== [] && $rf !== ['afrf']) {
+            $tags[] = 'rf='.implode(':', $rf);
+        }
+
         $pct = (int) ($input['pct'] ?? 100);
         if ($pct !== 100) {
             $tags[] = 'pct='.$pct;
+        }
+
+        $ri = (int) ($input['ri'] ?? 86400);
+        if ($ri > 0 && $ri !== 86400) {
+            $tags[] = 'ri='.$ri;
         }
 
         if (! empty($input['sp'])) {
             $tags[] = 'sp='.$input['sp'];
         }
 
+        if (! empty($input['np'])) {
+            $tags[] = 'np='.$input['np'];
+        }
+
+        if (($input['t'] ?? 'n') === 'y') {
+            $tags[] = 't=y';
+        }
+
+        if (in_array($input['psd'] ?? 'u', ['y', 'n'], true)) {
+            $tags[] = 'psd='.$input['psd'];
+        }
+
         return 'v=DMARC1; '.implode('; ', $tags);
+    }
+
+    /**
+     * The options of a colon-separated DMARC list (fo, rf) in their canonical
+     * order, each once; anything else is dropped.
+     *
+     * @param  array<int, string>  $known
+     * @return array<int, string>
+     */
+    protected function dmarcOptions(string $value, array $known): array
+    {
+        $given = array_map(fn (string $option): string => strtolower(trim($option)), explode(':', $value));
+
+        return array_values(array_intersect($known, $given));
     }
 
     /**
@@ -495,6 +539,11 @@ class DnsRecordMetaService
             'ruf' => '',
             'adkim' => 'r',
             'aspf' => 'r',
+            'fo' => '0',
+            'rf' => 'afrf',
+            'ri' => 86400,
+            't' => 'n',
+            'psd' => 'u',
         ];
 
         foreach (explode(';', $this->unquote($data)) as $tag) {
@@ -506,7 +555,7 @@ class DnsRecordMetaService
 
             [$name, $value] = array_map('trim', explode('=', $tag, 2));
 
-            match ($name) {
+            match (strtolower($name)) {
                 'p' => $meta['policy'] = $value,
                 'pct' => $meta['pct'] = (int) $value,
                 'rua' => $meta['rua'] = $value,
@@ -514,6 +563,12 @@ class DnsRecordMetaService
                 'sp' => $meta['sp'] = $value,
                 'adkim' => $meta['adkim'] = $value,
                 'aspf' => $meta['aspf'] = $value,
+                'fo' => $meta['fo'] = preg_replace('/\s+/', '', $value),
+                'rf' => $meta['rf'] = preg_replace('/\s+/', '', $value),
+                'ri' => $meta['ri'] = (int) $value,
+                'np' => $meta['np'] = $value,
+                't' => $meta['t'] = $value,
+                'psd' => $meta['psd'] = $value,
                 default => null,
             };
         }

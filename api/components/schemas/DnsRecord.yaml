@@ -27,7 +27,7 @@ description: |
   | CAA | `caa_flag`, `caa_type`, `ca_issuer` (issue/issuewild) or `additional` (iodef) |
   | HINFO | `cpu`, `os` |
   | SPF | `allow_mx`, `allow_a`, `ipv4_address`, `ipv6_address`, `hostname`, `include`, `policy` |
-  | DMARC | `policy`, `pct`, `rua`, `ruf`, `sp`, `adkim`, `aspf` |
+  | DMARC | `policy`, `sp`, `np`, `adkim`, `aspf`, `rua`, `ruf`, `fo`, `rf`, `ri`, `pct`, `t`, `psd` |
   | NAPTR | `order`, `pref`, `naptr_flag`, `service`, `regexp`, `replacement` |
   | DS | `key_tag`, `algorithm`, `digest_type`, `digest` |
 required:
@@ -420,21 +420,27 @@ properties:
     minimum: 0
     maximum: 100
     description: |
-      Percentage of messages the DMARC policy applies to (`pct=` tag, DMARC records)
+      Percentage of messages the DMARC policy applies to (`pct=` tag, DMARC
+      records). Omitted from the record at 100. RFC 9989 retired `pct` in
+      favour of `t`; receivers following RFC 7489 still read it.
     example: 100
 
   rua:
     type: string
     maxLength: 255
     description: |
-      Aggregate report address(es) (`rua=` tag, DMARC records)
+      Aggregate report address(es) (`rua=` tag, DMARC records): email
+      addresses separated by spaces or commas, each optionally `mailto:`
+      prefixed and followed by an RFC 7489 size limit (`!10m`). The server
+      writes them as comma-joined `mailto:` URIs.
     example: "mailto:dmarc@example.com"
 
   ruf:
     type: string
     maxLength: 255
     description: |
-      Forensic report address(es) (`ruf=` tag, DMARC records)
+      Failure (forensic) report address(es) (`ruf=` tag, DMARC records),
+      written like `rua`. Which failures are reported is set by `fo`.
     example: "mailto:dmarc-forensic@example.com"
 
   sp:
@@ -457,6 +463,72 @@ properties:
     description: |
       SPF alignment mode, relaxed or strict (`aspf=` tag, DMARC records)
     example: "r"
+
+  fo:
+    type: string
+    maxLength: 16
+    nullable: true
+    pattern: '^[01dsDS](:[01dsDS]){0,3}$'
+    description: |
+      Failure reporting options (`fo=` tag, DMARC records), colon-separated:
+      `0` a report when all checks fail (the default), `1` when any check
+      fails, `d` when the DKIM signature fails, `s` when SPF fails. Each
+      option at most once; `0` and `1` exclude each other (RFC 9989). Written
+      in the order 0/1, d, s and omitted when only `0`. Takes effect only
+      with `ruf`.
+    example: "1:d:s"
+
+  rf:
+    type: string
+    maxLength: 16
+    nullable: true
+    pattern: '^(afrf|iodef)(:(afrf|iodef))?$'
+    description: |
+      Failure report format(s) (`rf=` tag, DMARC records): `afrf` (the
+      default, omitted from the record), `iodef` or `afrf:iodef`. Historic in
+      RFC 9989; written like ISPConfig's DMARC form.
+    example: "afrf"
+
+  ri:
+    type: integer
+    format: int64
+    minimum: 1
+    maximum: 4294967295
+    nullable: true
+    description: |
+      Requested interval between aggregate reports in seconds (`ri=` tag,
+      DMARC records). Omitted from the record at the default 86400. Historic
+      in RFC 9989.
+    example: 86400
+
+  np:
+    type: string
+    enum: [none, quarantine, reject]
+    nullable: true
+    description: |
+      Policy for non-existent subdomains (`np=` tag, RFC 9989, DMARC
+      records). Omitted: the subdomain policy (`sp`, else `p`) applies.
+    example: "reject"
+
+  t:
+    type: string
+    enum: [y, n]
+    nullable: true
+    description: |
+      Testing mode (`t=` tag, RFC 9989, DMARC records): `y` asks receivers to
+      apply the policy one step milder (reject as quarantine, quarantine as
+      none) while reports flow. `n` (the default) is omitted from the record.
+    example: "n"
+
+  psd:
+    type: string
+    enum: [y, n, u]
+    nullable: true
+    description: |
+      Public suffix domain flag (`psd=` tag, RFC 9989, DMARC records): `y`
+      for a public suffix operator's domain, `n` for an organisational
+      domain, `u` (the default, omitted from the record) when unspecified.
+    example: "u"
 
   order:
     type: integer

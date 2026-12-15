@@ -351,6 +351,134 @@ class DnsRecordApiTest extends TestCase
             ->assertJsonPath('meta.pct', 50);
     }
 
+    public function test_create_dmarc_record_with_every_tag(): void
+    {
+        $this->seedRecord(['name' => 'default._domainkey.example.com.', 'type' => 'TXT', 'data' => 'v=DKIM1; t=s; p=MIIBIjANBg']);
+        $this->seedRecord(['name' => 'example.com.', 'type' => 'TXT', 'data' => 'v=spf1 mx ~all']);
+
+        $response = $this->postJson('/api/v1/dns/records', [
+            'zone' => $this->zoneId,
+            'name' => 'example.com.',
+            'type' => 'DMARC',
+            'policy' => 'reject',
+            'sp' => 'quarantine',
+            'np' => 'reject',
+            'adkim' => 's',
+            'aspf' => 's',
+            'rua' => 'dmarc@example.com, mailto:reports@example.org',
+            'ruf' => 'forensic@example.com!10m',
+            'fo' => 's:1:d',
+            'rf' => 'iodef:afrf',
+            'ri' => 3600,
+            'pct' => 50,
+            't' => 'y',
+            'psd' => 'n',
+        ], $this->authHeaders())->assertStatus(201);
+
+        // Legacy dns_dmarc_edit.php order, then the RFC 9989 tags; fo and rf in their canonical order.
+        $data = 'v=DMARC1; p=reject; rua=mailto:dmarc@example.com,mailto:reports@example.org; '
+            .'ruf=mailto:forensic@example.com!10m; fo=1:d:s; adkim=s; aspf=s; rf=afrf:iodef; pct=50; ri=3600; '
+            .'sp=quarantine; np=reject; t=y; psd=n';
+        $this->assertDatabaseHas('dns_rr', ['id' => $response->json('id'), 'type' => 'TXT', 'name' => '_dmarc.example.com.', 'data' => $data]);
+
+        $this->getJson('/api/v1/dns/records/'.$response->json('id'), $this->authHeaders())
+            ->assertOk()
+            ->assertJsonPath('meta.type', 'DMARC')
+            ->assertJsonPath('meta.policy', 'reject')
+            ->assertJsonPath('meta.sp', 'quarantine')
+            ->assertJsonPath('meta.np', 'reject')
+            ->assertJsonPath('meta.adkim', 's')
+            ->assertJsonPath('meta.aspf', 's')
+            ->assertJsonPath('meta.rua', 'mailto:dmarc@example.com,mailto:reports@example.org')
+            ->assertJsonPath('meta.ruf', 'mailto:forensic@example.com!10m')
+            ->assertJsonPath('meta.fo', '1:d:s')
+            ->assertJsonPath('meta.rf', 'afrf:iodef')
+            ->assertJsonPath('meta.ri', 3600)
+            ->assertJsonPath('meta.pct', 50)
+            ->assertJsonPath('meta.t', 'y')
+            ->assertJsonPath('meta.psd', 'n');
+    }
+
+    public function test_dmarc_defaults_are_left_out_of_the_record(): void
+    {
+        $this->seedRecord(['name' => 'default._domainkey.example.com.', 'type' => 'TXT', 'data' => 'v=DKIM1; t=s; p=MIIBIjANBg']);
+        $this->seedRecord(['name' => 'example.com.', 'type' => 'TXT', 'data' => 'v=spf1 mx ~all']);
+
+        $response = $this->postJson('/api/v1/dns/records', [
+            'zone' => $this->zoneId,
+            'name' => 'example.com.',
+            'type' => 'DMARC',
+            'policy' => 'none',
+            'adkim' => 'r',
+            'aspf' => 'r',
+            'fo' => '0',
+            'rf' => 'afrf',
+            'ri' => 86400,
+            'pct' => 100,
+            't' => 'n',
+            'psd' => 'u',
+            'sp' => null,
+            'np' => null,
+        ], $this->authHeaders())->assertStatus(201);
+
+        $this->assertDatabaseHas('dns_rr', ['id' => $response->json('id'), 'data' => 'v=DMARC1; p=none']);
+
+        $this->getJson('/api/v1/dns/records/'.$response->json('id'), $this->authHeaders())
+            ->assertOk()
+            ->assertJsonPath('meta.fo', '0')
+            ->assertJsonPath('meta.rf', 'afrf')
+            ->assertJsonPath('meta.ri', 86400)
+            ->assertJsonPath('meta.t', 'n')
+            ->assertJsonPath('meta.psd', 'u')
+            ->assertJsonMissingPath('meta.np');
+    }
+
+    public function test_update_dmarc_keeps_the_tags_it_does_not_change(): void
+    {
+        $this->seedRecord(['name' => 'default._domainkey.example.com.', 'type' => 'TXT', 'data' => 'v=DKIM1; t=s; p=MIIBIjANBg']);
+        $this->seedRecord(['name' => 'example.com.', 'type' => 'TXT', 'data' => 'v=spf1 mx ~all']);
+        // As ISPConfig's own DMARC form writes it.
+        $id = $this->seedRecord(['name' => '_dmarc.example.com.', 'type' => 'TXT',
+            'data' => 'v=DMARC1; p=none; rua=mailto:a@example.com; ruf=mailto:f@example.com; fo=1; rf=iodef; ri=3600; np=reject']);
+
+        $this->putJson('/api/v1/dns/records/'.$id, ['policy' => 'quarantine'], $this->authHeaders())
+            ->assertOk()
+            ->assertJsonPath('data', 'v=DMARC1; p=quarantine; rua=mailto:a@example.com; ruf=mailto:f@example.com; fo=1; rf=iodef; ri=3600; np=reject');
+
+        // Emptied tags leave the record.
+        $this->putJson('/api/v1/dns/records/'.$id, ['fo' => null, 'ruf' => '', 'np' => null, 'rf' => 'afrf', 't' => 'y'], $this->authHeaders())
+            ->assertOk()
+            ->assertJsonPath('data', 'v=DMARC1; p=quarantine; rua=mailto:a@example.com; ri=3600; t=y');
+    }
+
+    public function test_dmarc_refuses_invalid_tags(): void
+    {
+        $this->seedRecord(['name' => 'default._domainkey.example.com.', 'type' => 'TXT', 'data' => 'v=DKIM1; t=s; p=MIIBIjANBg']);
+        $this->seedRecord(['name' => 'example.com.', 'type' => 'TXT', 'data' => 'v=spf1 mx ~all']);
+        $base = ['zone' => $this->zoneId, 'name' => 'example.com.', 'type' => 'DMARC', 'policy' => 'none'];
+
+        $cases = [
+            'fo 0 and 1 together' => ['fo' => '0:1'],
+            'fo unknown option' => ['fo' => '1:x'],
+            'fo option twice' => ['fo' => 'd:d'],
+            'rf unknown format' => ['rf' => 'pdf'],
+            'ri zero' => ['ri' => 0],
+            't not y or n' => ['t' => 'yes'],
+            'psd unknown' => ['psd' => 'x'],
+            'np unknown' => ['np' => 'drop'],
+            'ruf not an address' => ['ruf' => 'mailto:nobody'],
+            'rua size without address' => ['rua' => '!10m'],
+        ];
+
+        foreach ($cases as $label => $fields) {
+            $response = $this->postJson('/api/v1/dns/records', $base + $fields, $this->authHeaders());
+            $response->assertStatus(422);
+            $this->assertArrayHasKey(array_key_first($fields), $response->json('errors'), "case: {$label}");
+        }
+
+        $this->assertSame(0, DB::table('dns_rr')->where('name', '_dmarc.example.com.')->count());
+    }
+
     public function test_create_dkim_record_is_stored_as_txt(): void
     {
         $response = $this->postJson('/api/v1/dns/records', [

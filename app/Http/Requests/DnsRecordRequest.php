@@ -319,6 +319,14 @@ abstract class DnsRecordRequest extends FormRequest
                 'sp' => ['sometimes', 'nullable', 'string', 'in:none,quarantine,reject'],
                 'adkim' => ['sometimes', 'string', 'in:r,s'],
                 'aspf' => ['sometimes', 'string', 'in:r,s'],
+                // Legacy dns_dmarc_edit.php also writes fo, rf and ri; np, t
+                // and psd are the tags RFC 9989 added.
+                'fo' => ['sometimes', 'nullable', 'string', 'max:16', $this->dmarcFailureOptionsRule()],
+                'rf' => ['sometimes', 'nullable', 'string', 'max:16', $this->dmarcOptionListRule(['afrf', 'iodef'])],
+                'ri' => ['sometimes', 'nullable', 'integer', 'between:1,4294967295'],
+                'np' => ['sometimes', 'nullable', 'string', 'in:none,quarantine,reject'],
+                't' => ['sometimes', 'nullable', 'string', 'in:y,n'],
+                'psd' => ['sometimes', 'nullable', 'string', 'in:y,n,u'],
             ],
             // FR-006/FR-007: regexp must be a BIND-valid delimited
             // substitution expression ('sip:info@example.com' incident);
@@ -915,7 +923,9 @@ abstract class DnsRecordRequest extends FormRequest
 
     /**
      * DMARC report addresses (legacy dns_dmarc_edit.php): space/comma
-     * separated email addresses, each optionally mailto:-prefixed.
+     * separated email addresses, each optionally mailto:-prefixed and
+     * optionally followed by the RFC 7489 size limit (`!10m`, which RFC 9989
+     * keeps readable but reporters ignore).
      */
     protected function mailtoListRule(): Closure
     {
@@ -926,12 +936,68 @@ abstract class DnsRecordRequest extends FormRequest
 
             foreach (preg_split('/[\s,]+/', trim($value), -1, PREG_SPLIT_NO_EMPTY) as $entry) {
                 $email = str_starts_with($entry, 'mailto:') ? substr($entry, 7) : $entry;
+                $email = (string) preg_replace('/![0-9]+[kmgt]?$/i', '', $email);
 
                 if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
                     $fail("The :attribute contains an invalid email address: {$entry}.");
 
                     return;
                 }
+            }
+        };
+    }
+
+    /**
+     * DMARC `fo` (RFC 9989 dmarc-fo): colon-separated failure reporting
+     * options 0, 1, d and s, each at most once; 0 and 1 exclude each other.
+     */
+    protected function dmarcFailureOptionsRule(): Closure
+    {
+        $list = $this->dmarcOptionListRule(['0', '1', 'd', 's']);
+
+        return function (string $attribute, mixed $value, Closure $fail) use ($list): void {
+            if (! is_string($value) || trim($value) === '') {
+                return;
+            }
+
+            $failed = false;
+            $list($attribute, $value, function (string $message) use ($fail, &$failed): void {
+                $failed = true;
+                $fail($message);
+            });
+
+            $options = array_map('trim', explode(':', strtolower($value)));
+            if (! $failed && in_array('0', $options, true) && in_array('1', $options, true)) {
+                $fail('The :attribute cannot ask for reports both when all checks fail (0) and when any check fails (1).');
+            }
+        };
+    }
+
+    /**
+     * A colon-separated DMARC option list (`fo`, `rf`): only the given
+     * options, each at most once.
+     *
+     * @param  array<int, string>  $known
+     */
+    protected function dmarcOptionListRule(array $known): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($known): void {
+            if (! is_string($value) || trim($value) === '') {
+                return;
+            }
+
+            $options = array_map('trim', explode(':', strtolower($value)));
+
+            foreach ($options as $option) {
+                if (! in_array($option, $known, true)) {
+                    $fail('The :attribute may only contain '.implode(', ', $known).', separated by colons.');
+
+                    return;
+                }
+            }
+
+            if (count($options) !== count(array_unique($options))) {
+                $fail('The :attribute names an option more than once.');
             }
         };
     }
