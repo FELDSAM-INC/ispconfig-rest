@@ -5,6 +5,8 @@ the HTTP API remains under `/api/v1`.
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-15
+
 ### Added
 
 - DNS records: DMARC records take every tag of RFC 7489 and RFC 9989. New fields: `fo` (failure reporting options
@@ -18,6 +20,12 @@ the HTTP API remains under `/api/v1`.
 
 - DNS records: changing one field of a DMARC record that has `fo`, `rf` or `ri` keeps those tags. Before, the record
   was composed again without them, for example a record written by ISPConfig's own DMARC form.
+
+### Upgrade notes
+
+- `ispconfig-rest update --tag v1.6.0`. No migrations. Installer and manager are unchanged from 1.5.0. The WHMCS
+  module's DMARC form and `ispcp-migrate` of hosting 1.16.0 need this release for `fo`, `rf`, `ri`, `np`, `t` and
+  `psd`. Older versions ignore these fields.
 
 ## [1.5.0] - 2026-11-14
 
