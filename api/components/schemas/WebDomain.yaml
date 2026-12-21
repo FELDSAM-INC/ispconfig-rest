@@ -90,6 +90,9 @@ properties:
         `TOLOWER` + `IDNTOASCII` filters)
       - Must pass the legacy `validate_domain` check for the domain type
       - Unique per (`server_id`, `ip_address`, `domain`) — database unique key
+      - Labels of letters, digits, `_` and `-`, no empty label (ISPConfig 3.4)
+      - Client and reseller keys: not the name of another owner's website or a name below it
+        (without the domain module), not the host name of a server; a website keeps the name it has
 
       Client keys (not resellers): cannot be changed on an existing website of type `vhost` (spec 020).
     example: "example.com"
@@ -340,7 +343,10 @@ properties:
     nullable: true
     description: |
       Redirect target: a URL (`http://`, `https://`, `ftp://`) or an absolute
-      path ending in `/` without `..` (legacy redirect regex).
+      path ending in `/` without `..` (ISPConfig 3.4 redirect regex: no spaces,
+      quotes or other vhost syntax in the query or fragment, `%` only as an
+      escape). A proxy target has no `..` segment. A stored value sent back
+      unchanged is kept.
     example: "https://www.example.com/"
 
   seo_redirect:
@@ -521,7 +527,8 @@ properties:
     default: All
     description: |
       Apache AllowOverride directive for the site. Default derives from the
-      server web config `htaccess_allow_override` on create.
+      server web config `htaccess_allow_override` on create. Directive names
+      with options (`/^[A-Za-z][A-Za-z0-9=, ]*$/`); `Unrestricted` is admin-only.
 
       Administrator setting: client keys, and reseller keys unless resellers may use the Options tab (`reseller_can_use_options`), cannot change it (spec 020).
     example: All
@@ -542,7 +549,8 @@ properties:
     description: |
       Use a Unix socket instead of TCP for PHP-FPM
 
-      Administrator setting: client keys, and reseller keys unless resellers may use the Options tab (`reseller_can_use_options`), cannot change it (spec 020).
+      Administrator setting: client and reseller keys cannot change it, also
+      when resellers may use the Options tab (ISPConfig 3.4).
     example: true
     x-db-format: "y/n"
 
@@ -665,8 +673,11 @@ properties:
     type: string
     nullable: true
     description: |
-      Custom Apache directives added to the vhost. Validated against the
-      legacy blocked-directive list (`validate_domain::web_apache_directives`).
+      Custom Apache directives added to the vhost. Client and reseller keys
+      cannot pass requests to a Unix socket (`unix:`), set `PHP_VALUE` or
+      `PHP_ADMIN_VALUE` or define variables (`Define`, `UnDefine`); ISPConfig
+      3.4 `_scan_handlers`. The directive blacklist files of ISPConfig are not
+      read.
 
       Administrator setting: client keys, and reseller keys unless resellers may use the Options tab (`reseller_can_use_options`), cannot change it (spec 020).
     example: |
@@ -678,8 +689,10 @@ properties:
     type: string
     nullable: true
     description: |
-      Custom nginx directives added to the server block. Validated against the
-      legacy blocked-directive list (`validate_domain::web_nginx_directives`).
+      Custom nginx directives added to the server block. Client and reseller
+      keys cannot pass requests to a Unix socket or to an address that starts
+      with a variable, or set `PHP_VALUE`/`PHP_ADMIN_VALUE` parameters (ISPConfig
+      3.4 `_scan_handlers`). The directive blacklist files are not read.
 
       Administrator setting: client keys, and reseller keys unless resellers may use the Options tab (`reseller_can_use_options`), cannot change it (spec 020).
     example: |
@@ -689,7 +702,8 @@ properties:
     type: string
     nullable: true
     description: |
-      Custom proxy directives (used when `redirect_type=proxy`)
+      Custom proxy directives (used when `redirect_type=proxy`); the rules of
+      `nginx_directives` apply to client and reseller keys.
 
       Administrator setting: client keys, and reseller keys unless resellers may use the Options tab (`reseller_can_use_options`), cannot change it (spec 020).
     example: |

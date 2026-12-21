@@ -26,6 +26,18 @@ the HTTP API remains under `/api/v1`.
   zones, the IPv6 loopback zone) or `in-addr.arpa`, `ip6.arpa` and one label below them (ISPConfig 3.4
   `validate_zone_owner`). With the domain module only the server's own zones are refused. The same holds for the zone
   wizard and the zone of an alias domain. A zone keeps the name it has.
+- Websites, alias domains and subdomains (ISPConfig 3.4 `validate_domain`):
+  - a client or reseller key can no longer use the name of another customer's website or a name below it (without
+    the domain module), nor the host name of a server, whose certificate is the server's own; a website keeps the name
+    it has;
+  - names have no empty label (`a..b.test`, `.b.test`);
+  - the redirect target follows the 3.4 regex for every key, so the query and fragment of a URL can no longer carry
+    spaces, quotes or other vhost syntax, and a proxy target has no `..` segment; `allow_override` is a list of
+    directive names (no line breaks);
+  - resellers who may use the Options tab cannot pass requests to a Unix socket, set `PHP_VALUE`/`PHP_ADMIN_VALUE` or
+    `Define` variables in the Apache, nginx and proxy directives, set `AllowOverride Unrestricted`, or switch PHP-FPM
+    between socket and TCP. A stored value sent back unchanged is kept. The directive blacklist files of ISPConfig are
+    still not read; the API documentation said so wrongly.
 
 ### Upgrade notes
 

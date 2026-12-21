@@ -120,6 +120,35 @@ abstract class SitesRequest extends FormRequest
         };
     }
 
+    /** ISPConfig 3.4 redirect target (web_vhost_domain.tform.php, web_childdomain.tform.php). */
+    public const REDIRECT_PATH = '@^(([\.]{0})|((ftp|https?|\[scheme\])://([-\w\.]+)+(:\d+)?(/((?:[\w/_\.\,\-\+\?\~!:]|%[0-9a-fA-F]{2})*(\?(?:[\w/\.\,\-\+\?\~!:\@&=*()]|%[0-9a-fA-F]{2})+)?)?)?)(?:#(?:[\w/\.\,\-\+\?\~!:\@&=*()]|%[0-9a-fA-F]{2})*)?|(/(?!.*\.\.)[\w/_\.\-]{1,255}/))$@D';
+
+    /**
+     * The redirect target of ISPConfig 3.4: a URL whose query and fragment
+     * have no spaces, quotes or other characters a vhost would take as
+     * syntax, or a local path; a proxy target has no .. segment (nginx
+     * serves such a path on the own domain from a folder of the website).
+     * A stored value sent back unchanged is kept (keep_stored_values).
+     */
+    protected function redirectPathRule(?string $stored): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($stored): void {
+            if (! is_string($value) || ($stored !== null && $value === $stored)) {
+                return;
+            }
+
+            if (preg_match(self::REDIRECT_PATH, $value) !== 1) {
+                $fail('Invalid redirect path. Valid redirects are for example: /test/ or https://www.domain.tld/test/');
+
+                return;
+            }
+
+            if ($this->input('redirect_type') === 'proxy' && preg_match('@(^|/)\.\.([/?#]|$)@', $value) === 1) {
+                $fail('A proxy redirect cannot contain a .. segment.');
+            }
+        };
+    }
+
     /**
      * Reject a value that differs from the record's current one
      * (idempotent full-body PUTs still pass).

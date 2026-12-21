@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Extensions\Hooks;
 use App\Http\Concerns\ResolvesClientOwnership;
 use App\Models\WebDomain;
+use App\Support\DomainOwnership;
 use App\Support\IspContext;
 use App\Support\LegacyCrypt;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -99,6 +100,7 @@ class WebDomainService
             $record['ip_address'] = $isChildVhost ? ($parent->ip_address ?: '*') : '*';
         }
 
+        app(DomainOwnership::class)->assertWebsiteName($this->context->authScope(), (string) $record['domain']);
         $this->assertUniqueVhost($serverId, $record['ip_address'] ?? null, (string) $record['domain']);
         $this->runConfigDependentChecks($record, null);
         $record['server_php_id'] = $this->resolveServerPhpId($record);
@@ -273,6 +275,10 @@ class WebDomainService
 
         $domain->fill($payload);
         $record = $domain->getAttributes();
+
+        if ($domain->isDirty('domain')) {
+            app(DomainOwnership::class)->assertWebsiteName($this->context->authScope(), (string) $record['domain'], (string) $domain->getRawOriginal('domain'));
+        }
 
         // Unique key check when domain/ip changed (contract: 409).
         if ($domain->isDirty('domain') || $domain->isDirty('ip_address')) {

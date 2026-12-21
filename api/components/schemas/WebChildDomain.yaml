@@ -55,6 +55,8 @@ properties:
       - Subdomains: submit the label only; the full domain is composed
         server-side and must be unique
       - Alias domains: submit the full domain name; must be unique
+      - Client and reseller keys: not the name of another owner's website or a name below it
+        (without the domain module), not the host name of a server (ISPConfig 3.4)
       - Lower-cased on save; IDN names converted to punycode (legacy
         `TOLOWER` + `IDNTOASCII` filters)
     example: "blog"
@@ -97,7 +99,10 @@ properties:
     nullable: true
     description: |
       Redirect target: a URL (`http://`, `https://`, `ftp://`) or an absolute
-      path ending in `/` without `..` (legacy redirect regex).
+      path ending in `/` without `..` (ISPConfig 3.4 redirect regex: no spaces,
+      quotes or other vhost syntax in the query or fragment, `%` only as an
+      escape). A proxy target has no `..` segment. A stored value sent back
+      unchanged is kept.
     example: "https://www.example.com/"
 
   seo_redirect:

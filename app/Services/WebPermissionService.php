@@ -40,6 +40,19 @@ class WebPermissionService
         'jailkit_chroot_app_sections', 'jailkit_chroot_app_programs', 'delete_unused_jailkit',
     ];
 
+    /** Options only the administrator sets (ISPConfig 3.4: socket or TCP for PHP-FPM, web_vhost_domain_edit.php). */
+    public const ADMIN_ONLY_FIELDS = ['php_fpm_use_socket'];
+
+    /**
+     * Directives that pass requests to a local socket or set PHP settings of the pool (ISPConfig 3.4
+     * validate_domain::_scan_handlers): refused below the administrator.
+     */
+    public const DIRECTIVE_HANDLERS = [
+        'apache_directives' => '/(?i:unix:)|PHP_(?:ADMIN_)?VALUE|^\s*["\']?(?i:Define|UnDefine)["\']?(?:\s|$)/m',
+        'nginx_directives' => '/(?:^|[;{}])\s*["\']?(?:(?:fastcgi|uwsgi|scgi|grpc|proxy)_pass["\']?(?:\s|#[^\n]*)+["\']?(?:[a-z]+:\/\/)?(?:unix:|[^\s;$]{0,4}\$)|(?:fastcgi|uwsgi|scgi)_param["\']?(?:\s|#[^\n]*)+["\']?PHP_(?:ADMIN_)?VALUE)/mi',
+        'proxy_directives' => '/(?:^|[;{}])\s*["\']?(?:(?:fastcgi|uwsgi|scgi|grpc|proxy)_pass["\']?(?:\s|#[^\n]*)+["\']?(?:[a-z]+:\/\/)?(?:unix:|[^\s;$]{0,4}\$)|(?:fastcgi|uwsgi|scgi)_param["\']?(?:\s|#[^\n]*)+["\']?PHP_(?:ADMIN_)?VALUE)/mi',
+    ];
+
     /** SSL-tab certificate subject fields writable on the website body. */
     public const SSL_TAB_FIELDS = ['ssl_state', 'ssl_locality', 'ssl_organisation', 'ssl_organisation_unit', 'ssl_country', 'ssl_domain'];
 
@@ -431,7 +444,7 @@ class WebPermissionService
     protected function adminOnlyViolations(array $account, array $input, array $context): array
     {
         $violations = [];
-        $fields = $account['advanced_options'] ? [] : self::OPTIONS_FIELDS;
+        $fields = $account['advanced_options'] ? self::ADMIN_ONLY_FIELDS : self::OPTIONS_FIELDS;
 
         if (! $account['flags']['ssl']) {
             $fields = array_merge($fields, self::SSL_TAB_FIELDS);
@@ -440,6 +453,30 @@ class WebPermissionService
         foreach ($fields as $field) {
             if ($this->requests($field, $input, $context)) {
                 $violations[$field] = "The {$field} setting can only be changed by an administrator.";
+            }
+        }
+
+        // ISPConfig 3.4: AllowOverride "Unrestricted" (validate_domain::web_allow_override) and directives that reach
+        // local sockets or the PHP settings of the pool are the administrator's.
+        if (! isset($violations['allow_override']) && $this->requests('allow_override', $input, $context)
+            && strcasecmp(trim((string) $input['allow_override']), 'Unrestricted') === 0) {
+            $violations['allow_override'] = 'The AllowOverride value Unrestricted can only be set by an administrator.';
+        }
+
+        foreach (self::DIRECTIVE_HANDLERS as $field => $pattern) {
+            if (isset($violations[$field]) || ! $this->requests($field, $input, $context)) {
+                continue;
+            }
+
+            $value = (string) $input[$field];
+
+            if ($field === 'apache_directives') {
+                // line breaks as the server writes them; a line ending with a backslash continues on the next line
+                $value = (string) preg_replace('/\\\\\n/', '', str_replace(["\r\n", "\r"], "\n", $value));
+            }
+
+            if (preg_match($pattern, $value, $match) === 1) {
+                $violations[$field] = 'This directive can only be set by an administrator: '.trim($match[0], " \t\r\n;{}");
             }
         }
 

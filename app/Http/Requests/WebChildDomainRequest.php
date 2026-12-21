@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\WebChildDomain;
 use Closure;
 use Illuminate\Validation\Rule;
 
@@ -34,13 +35,27 @@ abstract class WebChildDomainRequest extends SitesRequest
             'redirect_type' => ['sometimes', 'nullable', Rule::in(['', 'no', 'R', 'L', 'R,L', 'R=301,L', 'last', 'break', 'redirect', 'permanent', 'proxy'])],
             'redirect_path' => [
                 'sometimes', 'nullable', 'string', 'max:255',
-                'regex:@^(([\.]{0})|((ftp|https?|\[scheme\])://([-\w\.]+)+(:\d+)?(/([\w/_\.\,\-\+\?\~!:%]*(\?\S+)?)?)?)(?:#\S*)?|(/(?!.*\.\.)[\w/_\.\-]{1,255}/))$@',
+                $this->redirectPathRule($this->storedChildValue('redirect_path')),
                 $this->proxyRequiresUrlRule(),
             ],
             'seo_redirect' => ['sometimes', 'nullable', Rule::in(['', 'non_www_to_www', 'www_to_non_www', '*_domain_tld_to_domain_tld', '*_domain_tld_to_www_domain_tld', '*_to_domain_tld', '*_to_www_domain_tld'])],
             'ssl_letsencrypt_exclude' => ['sometimes', 'boolean'],
             'active' => ['sometimes', 'boolean'],
         ];
+    }
+
+    /** A column of the child domain being updated (null on create). */
+    protected function storedChildValue(string $column): ?string
+    {
+        $record = $this->route('webChildDomain');
+
+        if (! $record instanceof WebChildDomain) {
+            return null;
+        }
+
+        $value = $record->getRawOriginal($column);
+
+        return $value === null ? null : (string) $value;
     }
 
     /**

@@ -66,7 +66,7 @@ abstract class WebDomainRequest extends SitesRequest
             'redirect_type' => ['sometimes', 'nullable', Rule::in(['', 'no', 'R', 'L', 'R,L', 'R=301,L', 'last', 'break', 'redirect', 'permanent', 'proxy'])],
             'redirect_path' => [
                 'sometimes', 'nullable', 'string', 'max:255',
-                'regex:@^(([\.]{0})|((ftp|https?|\[scheme\])://([-\w\.]+)+(:\d+)?(/([\w/_\.\,\-\+\?\~!:%]*(\?\S+)?)?)?)(?:#\S*)?|(/(?!.*\.\.)[\w/_\.\-]{1,255}/))$@',
+                $this->redirectPathRule($this->storedWebValue('redirect_path')),
                 $this->proxyRequiresUrlRule(),
             ],
             'seo_redirect' => ['sometimes', 'nullable', Rule::in(['', 'non_www_to_www', 'www_to_non_www', '*_domain_tld_to_domain_tld', '*_domain_tld_to_www_domain_tld', '*_to_domain_tld', '*_to_www_domain_tld'])],
@@ -87,7 +87,7 @@ abstract class WebDomainRequest extends SitesRequest
             // Legacy options only (FR-016, owner decision 2026-09-14).
             'backup_copies' => ['sometimes', 'integer', Rule::in(WebBackupService::BACKUP_COPIES)],
             'backup_excludes' => ['sometimes', 'nullable', 'string', 'regex:@^(?!.*\.\.)[-a-zA-Z0-9_/.~,*]*$@'],
-            'allow_override' => ['sometimes', 'string', 'max:255'],
+            'allow_override' => ['sometimes', 'string', 'max:255', $this->allowOverrideRule()],
             'proxy_protocol' => ['sometimes', 'boolean'],
             'php_fpm_use_socket' => ['sometimes', 'boolean'],
             'php_fpm_chroot' => ['sometimes', 'boolean'],
@@ -129,6 +129,34 @@ abstract class WebDomainRequest extends SitesRequest
 
             if (preg_match('/\.acme\.invalid$/', $value)) {
                 $fail('The :attribute must not end in .acme.invalid.');
+            }
+        };
+    }
+
+    /** A column of the website being updated (null on create). */
+    protected function storedWebValue(string $column): ?string
+    {
+        $record = $this->route('webDomain');
+
+        if (! $record instanceof WebDomain) {
+            return null;
+        }
+
+        $value = $record->getRawOriginal($column);
+
+        return $value === null ? null : (string) $value;
+    }
+
+    /**
+     * ISPConfig 3.4 AllowOverride format: directive names with options, no
+     * line breaks or quotes; a stored value sent back unchanged is kept.
+     */
+    protected function allowOverrideRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if (is_string($value) && $value !== $this->storedWebValue('allow_override')
+                && preg_match('/^[A-Za-z][A-Za-z0-9=, ]*$/D', $value) !== 1) {
+                $fail('Invalid Apache AllowOverride value.');
             }
         };
     }

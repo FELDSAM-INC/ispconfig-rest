@@ -11,6 +11,8 @@ use App\Services\AliasClientDomainService;
 use App\Services\AliasServicesService;
 use App\Services\DatalogService;
 use App\Services\SitesService;
+use App\Support\DomainOwnership;
+use App\Support\IspContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -76,6 +78,7 @@ class WebChildDomainController extends Controller
             $payload['domain'] = $payload['domain'].'.'.$parent->domain;
         }
 
+        app(DomainOwnership::class)->assertWebsiteName(app(IspContext::class)->authScope(), (string) $payload['domain']);
         $this->assertUniqueDomain((int) $parent->server_id, $payload['domain']);
 
         $child = new WebChildDomain($payload);
@@ -128,6 +131,7 @@ class WebChildDomainController extends Controller
         }
 
         if (isset($payload['domain']) && $payload['domain'] !== $attributes['domain']) {
+            app(DomainOwnership::class)->assertWebsiteName(app(IspContext::class)->authScope(), (string) $payload['domain'], (string) $attributes['domain']);
             $this->assertUniqueDomain((int) $parent->server_id, $payload['domain'], (int) $webChildDomain->getKey());
         }
 

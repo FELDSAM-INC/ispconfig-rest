@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Services\SitesConfigService;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Which names belong to the acting client (ISPConfig 3.4 parity), for the checks that keep a client or reseller from
@@ -21,6 +22,13 @@ use Illuminate\Support\Facades\DB;
 class DomainOwnership
 {
     public const ZONE_OF_OTHER_OWNER = 'This zone name is reserved for the server or belongs to another customer (a zone with this name, above or below it exists).';
+
+    public const WEBSITE_OF_OTHER_OWNER = 'This name belongs to a website of another customer or is below it.';
+
+    public const SERVER_HOSTNAME = 'Only the administrator can use the host name of a server for a website.';
+
+    /** ISPConfig 3.4 validate_domain::_regex_validate: labels of word characters and hyphens, no empty label. */
+    public const WEBSITE_NAME = '/^(?=.{1,255}$)(\*\.)?([\w\-]+\.)+[a-zA-Z0-9\-]{2,63}$/D';
 
     /** Website types whose name a client owns (validate_own_domain). */
     public const WEBSITE_TYPES = ['vhost', 'alias', 'subdomain', 'vhostsubdomain', 'vhostalias'];
@@ -162,6 +170,30 @@ class DomainOwnership
         }
 
         return false;
+    }
+
+    /**
+     * The checks ISPConfig 3.4 makes on a new or changed website, alias or subdomain name of a client or reseller:
+     * not the name of another owner's website or below it, not a server's host name. A record keeps the name it
+     * has. Throws a 422 on $field.
+     */
+    public function assertWebsiteName(AuthScope $scope, string $domain, ?string $stored = null, string $field = 'domain'): void
+    {
+        if ($stored !== null && strtolower($stored) === strtolower($domain)) {
+            return;
+        }
+
+        if (preg_match(self::WEBSITE_NAME, $domain) !== 1) {
+            throw ValidationException::withMessages([$field => 'The domain must be a valid domain name.']);
+        }
+
+        if ($this->websiteOfOtherOwner($scope, $domain)) {
+            throw ValidationException::withMessages([$field => self::WEBSITE_OF_OTHER_OWNER]);
+        }
+
+        if ($this->isServerHostname($scope, $domain)) {
+            throw ValidationException::withMessages([$field => self::SERVER_HOSTNAME]);
+        }
     }
 
     /** Rows of other owners: ISPConfig's sys_groupid NOT IN (groups of the user). */

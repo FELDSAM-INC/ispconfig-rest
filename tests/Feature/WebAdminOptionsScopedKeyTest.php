@@ -231,6 +231,75 @@ class WebAdminOptionsScopedKeyTest extends TestCase
         );
     }
 
+    public function test_resellers_with_options_cannot_reach_sockets_or_pool_settings(): void
+    {
+        $this->setResellerCanUseOptions('y');
+        $site = $this->seedVhost('clientA');
+        $headers = $this->tenantHeaders('reseller');
+
+        $refused = [
+            'php_fpm_use_socket' => false,
+            'allow_override' => 'Unrestricted',
+            'apache_directives' => 'ProxyPass /x unix:/run/mysqld/mysqld.sock|http://localhost/',
+            'nginx_directives' => 'location /x { fastcgi_pass unix:/run/php/php8.3-fpm-web9.sock; }',
+            'proxy_directives' => 'fastcgi_param PHP_ADMIN_VALUE "open_basedir=/";',
+        ];
+
+        foreach ($refused as $field => $value) {
+            $this->assertFieldError($this->putJson("/api/v1/sites/web-domains/{$site}", [$field => $value], $headers), $field);
+        }
+
+        foreach (['SetEnvIf Request_URI . PHP_ADMIN_VALUE=open_basedir=/', 'Define X 1', 'SetHandler "proxy:unix:/run/php/other.sock|fcgi://localhost"', "Def\\\nine Y 1"] as $directive) {
+            $this->assertFieldError($this->putJson("/api/v1/sites/web-domains/{$site}", ['apache_directives' => $directive], $headers), 'apache_directives');
+        }
+
+        $this->putJson("/api/v1/sites/web-domains/{$site}", [
+            'apache_directives' => "Options -Indexes\nHeader set X-Frame-Options DENY",
+            'nginx_directives' => 'location /api { proxy_pass http://127.0.0.1:8080; }',
+            'allow_override' => 'AuthConfig, FileInfo',
+        ], $headers)->assertStatus(200);
+    }
+
+    public function test_redirects_and_allow_override_use_the_formats_of_ispconfig_3_4_for_every_key(): void
+    {
+        $site = $this->seedVhost('clientA');
+
+        foreach (['https://example.net/a?b=1"c', 'https://example.net/ x', 'https://example.net/#a b', '/a/../b/'] as $path) {
+            $this->assertFieldError($this->putJson("/api/v1/sites/web-domains/{$site}", ['redirect_type' => 'R', 'redirect_path' => $path], $this->tenantHeaders('admin')), 'redirect_path');
+        }
+
+        $this->assertFieldError($this->putJson("/api/v1/sites/web-domains/{$site}", ['redirect_type' => 'proxy', 'redirect_path' => 'https://example.net/a/../b'], $this->tenantHeaders('admin')), 'redirect_path');
+        $this->assertFieldError($this->putJson("/api/v1/sites/web-domains/{$site}", ['allow_override' => "All\nOptions"], $this->tenantHeaders('admin')), 'allow_override');
+
+        $this->putJson("/api/v1/sites/web-domains/{$site}", ['redirect_type' => 'R=301,L', 'redirect_path' => 'https://example.net/new/?a=1&b=%20#top', 'allow_override' => 'Unrestricted'], $this->tenantHeaders('admin'))
+            ->assertStatus(200);
+
+        // A stored value sent back unchanged is kept.
+        DB::table('web_domain')->where('domain_id', $site)->update(['redirect_path' => 'https://example.net/a b']);
+        $this->putJson("/api/v1/sites/web-domains/{$site}", ['redirect_path' => 'https://example.net/a b', 'active' => true], $this->tenantHeaders('clientA'))->assertStatus(200);
+    }
+
+    public function test_website_names_of_other_customers_and_servers_are_refused_for_clients(): void
+    {
+        $this->seedVhost('clientB', ['domain' => 'b-shop.test']);
+        $own = $this->seedVhost('clientA', ['domain' => 'a-shop.test']);
+        DB::table('server')->where('server_id', 1)->update(['server_name' => 'web1.provider.test']);
+        $headers = $this->tenantHeaders('clientA');
+
+        foreach (['b-shop.test' => 'This name belongs to a website of another customer or is below it.', 'pay.b-shop.test' => 'This name belongs to a website of another customer or is below it.', 'web1.provider.test' => 'Only the administrator can use the host name of a server for a website.', 'a..b.test' => null] as $domain => $message) {
+            $response = $this->postJson('/api/v1/sites/web-domains', ['domain' => $domain], $headers);
+            $this->assertFieldError($response, 'domain', $message);
+        }
+
+        // Child domains: an alias under another customer's website.
+        $this->assertFieldError($this->postJson('/api/v1/sites/web-child-domains', ['type' => 'alias', 'parent_domain_id' => $own, 'domain' => 'www.b-shop.test'], $headers), 'domain');
+        $this->postJson('/api/v1/sites/web-child-domains', ['type' => 'alias', 'parent_domain_id' => $own, 'domain' => 'a-shop.net'], $headers)->assertStatus(201);
+
+        // A rename follows the same rule; the admin may use any name.
+        $this->assertFieldError($this->putJson("/api/v1/sites/web-domains/{$own}", ['domain' => 'shop.b-shop.test'], $this->tenantHeaders('reseller')), 'domain');
+        $this->postJson('/api/v1/sites/web-domains', ['domain' => 'shop.b-shop.test', 'server_id' => 1], $this->tenantHeaders('admin'))->assertStatus(201);
+    }
+
     public function test_ssl_tab_fields_require_the_ssl_option(): void
     {
         $site = $this->seedVhost('clientA');
