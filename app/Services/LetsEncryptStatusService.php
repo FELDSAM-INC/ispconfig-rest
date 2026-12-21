@@ -190,8 +190,7 @@ class LetsEncryptStatusService
 
             if ($reason === 'domain_not_reachable' && $domain !== null) {
                 $domains[] = $domain;
-            } elseif (preg_match("/^Wildcard domain (\\S+) is not supported by the let's encrypt http challenge, so excluding it/i", trim((string) $message), $match)
-                && ($wildcard = $this->hostname($match[1])) !== null) {
+            } elseif (($wildcard = $this->wildcard((string) $message)) !== null) {
                 $domains[] = $wildcard;
             }
         }
@@ -200,11 +199,17 @@ class LetsEncryptStatusService
     }
 
     /**
+     * Warnings written while the server processed the request entry, and later warnings about the website's
+     * domain. The domain search is a substring match (notexample.com contains example.com) and a server logs
+     * the warnings of every website it hosts, so a later row counts only when it is about the domain or one of
+     * its subdomains (namesWebsite).
+     *
      * @param  array<string, mixed>  $raw
      * @return Collection<int, string|null>
      */
     protected function logRows(array $raw, object $entry): Collection
     {
+        $domain = $this->hostname((string) ($raw['domain'] ?? ''));
         $pattern = '%'.strtr(strtolower((string) ($raw['domain'] ?? '')), ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
 
         return DB::table('sys_log')
@@ -219,7 +224,39 @@ class LetsEncryptStatusService
             })
             ->orderBy('syslog_id')
             ->limit(self::LOG_LIMIT)
-            ->pluck('message');
+            ->get(['datalog_id', 'message'])
+            ->filter(fn (object $row): bool => (int) $row->datalog_id === (int) $entry->datalog_id
+                || ($domain !== null && $this->namesWebsite((string) $row->message, $domain)))
+            ->pluck('message')
+            ->values();
+    }
+
+    /**
+     * Whether a warning is about $domain: the name it reports (classify, wildcard) is the domain or one of its
+     * subdomains, or, for a warning without one, the message names it as a whole hostname.
+     */
+    protected function namesWebsite(string $message, string $domain): bool
+    {
+        [, $named] = $this->classify($message);
+        $named ??= $this->wildcard($message);
+
+        if ($named !== null) {
+            $named = str_starts_with($named, '*.') ? substr($named, 2) : $named;
+
+            return $named === $domain || str_ends_with($named, '.'.$domain);
+        }
+
+        return preg_match('/(?<![a-z0-9.*-])(?:\*\.|[a-z0-9-]+\.)*'.preg_quote($domain, '/').'(?![a-z0-9-]|\.[a-z0-9])/i', $message) === 1;
+    }
+
+    /**
+     * The wildcard name ISPConfig 3.4 leaves out of a certificate (letsencrypt.inc.php:429), or null.
+     */
+    protected function wildcard(string $message): ?string
+    {
+        return preg_match("/^Wildcard domain (\\S+) is not supported by the let's encrypt http challenge, so excluding it/i", trim($message), $match) === 1
+            ? $this->hostname($match[1])
+            : null;
     }
 
     /**

@@ -40,6 +40,10 @@ the HTTP API remains under `/api/v1`.
 
 - Dependencies with published advisories updated within their major versions: Laravel 12.77, Symfony 7.4.27,
   Guzzle 7.19.1 (psr7 2.13.8), league/commonmark 2.10.15, Carbon 3.16, phpdotenv 5.8.1, Pint 1.33.
+- Let's Encrypt status no longer shows warnings about other websites whose domain contains the website's domain as
+  text (`notexample.com` for `example.com`). Another client's names appeared in `excluded_domains` and
+  `failure.domains`, and their failure could become the reported reason. A warning logged after the request now counts
+  only when it is about the website's domain or one of its subdomains. Found by a Codex Security scan.
 
 ### Upgrade notes
 
