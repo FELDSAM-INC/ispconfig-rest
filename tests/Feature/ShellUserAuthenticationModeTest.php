@@ -24,7 +24,7 @@ class ShellUserAuthenticationModeTest extends TestCase
 
     private const URL = '/api/v1/sites/shell-users';
 
-    private const KEY = 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDqa...';
+    private const KEY = 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDqa user@laptop';
 
     protected function setUp(): void
     {
@@ -155,7 +155,7 @@ class ShellUserAuthenticationModeTest extends TestCase
             ->assertStatus(200);
 
         // Changing it is refused.
-        $this->putJson(self::URL.'/'.$id, ['ssh_rsa' => 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDdifferent...'], $this->tenantHeaders('clientA'))
+        $this->putJson(self::URL.'/'.$id, ['ssh_rsa' => 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDdifferent user@laptop'], $this->tenantHeaders('clientA'))
             ->assertStatus(422)
             ->assertJsonPath('error_types.ssh_rsa', ProblemType::uri(ProblemType::FEATURE_NOT_ALLOWED));
 

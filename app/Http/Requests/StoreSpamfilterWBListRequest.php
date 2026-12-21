@@ -17,8 +17,8 @@ class StoreSpamfilterWBListRequest extends SpamfilterWBListRequest
         return [
             'server_id' => ['required', 'integer', $this->mailServerRule()],
             'wb' => ['sometimes', 'string', Rule::in(['W', 'B'])],
-            'rid' => ['required', 'integer', 'min:0'],
-            'email' => ['required', 'string', 'max:255'],
+            'rid' => ['required', 'integer', 'min:0', $this->ownSpamfilterUserRule()],
+            'email' => ['required', 'string', 'max:255', $this->emailFormatRule()],
             'priority' => ['sometimes', 'integer', 'min:1', 'max:10'],
             'active' => ['sometimes', 'boolean'],
         ];

@@ -6,6 +6,7 @@ use App\Http\Requests\Concerns\EnforcesSshAuthenticationMode;
 use App\Http\Requests\Concerns\ScopesReferences;
 use App\Models\ShellUser;
 use App\Rules\InstallationPassword;
+use App\Rules\SshPublicKeys;
 use Closure;
 use Illuminate\Validation\Rule;
 
@@ -41,7 +42,7 @@ class StoreShellUserRequest extends SitesRequest
                 $this->usernameNotBlacklistedRule(),
             ],
             'password' => ['sometimes', 'nullable', 'string', 'max:255', new InstallationPassword],
-            'ssh_rsa' => ['sometimes', 'nullable', 'string', 'max:600'],
+            'ssh_rsa' => ['sometimes', 'nullable', 'string', 'max:600', new SshPublicKeys],
             'chroot' => ['sometimes', Rule::in(['no', 'jailkit'])],
             'shell' => ['sometimes', 'string', 'max:255'],
             'quota_size' => ['sometimes', ...$this->quotaRules()],

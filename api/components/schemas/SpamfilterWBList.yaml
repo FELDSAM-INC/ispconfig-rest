@@ -40,7 +40,8 @@ properties:
     format: int64
     description: |
       Recipient reference — the spamfilter user ID the entry applies to
-      - Must reference an existing spamfilter user
+      - Must reference an existing spamfilter user the key can read
+      - `rid=0` is admin-only
       - `rid=0` is accepted but has NO effect on Rspamd systems (the server
         plugin skips entries whose rid does not resolve); use
         /mail/access-rules for global rules
@@ -54,6 +55,7 @@ properties:
     description: |
       Sender email address or pattern to white/blacklist
       - Lowercased and IDN-encoded on save
+      - No spaces, control characters, quotes or backslashes (ISPConfig 3.4)
       - Cannot be changed after creation
     maxLength: 255
     example: "spammer@example.com"

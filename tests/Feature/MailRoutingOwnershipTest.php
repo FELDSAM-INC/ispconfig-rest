@@ -49,6 +49,7 @@ class MailRoutingOwnershipTest extends TestCase
             $this->setClientLimit($tenant, 'limit_mailrouting', -1);
             $this->setClientLimit($tenant, 'limit_mail_wblist', -1);
             $this->setClientLimit($tenant, 'limit_maildomain', -1);
+            $this->setClientLimit($tenant, 'limit_spamfilter_wblist', -1);
         }
 
         DB::table('dns_soa')->insert($this->ownedBy('clientA', ['origin' => 'azone.test.']));
@@ -193,6 +194,21 @@ class MailRoutingOwnershipTest extends TestCase
 
         // A stored sender whitelist entry keeps its type.
         $this->putJson("/api/v1/mail/access-rules/{$sender}", ['active' => false], $this->tenantHeaders('clientA'))->assertOk();
+    }
+
+    public function test_spam_filter_lists_take_one_word_addresses_of_the_keys_own_users(): void
+    {
+        $user = (int) DB::table('spamfilter_users')->insertGetId($this->ownedBy('clientA', ['server_id' => 1, 'email' => '@a-mail.test']));
+        $wblist = fn (array $body, string $tenant = 'clientA') => $this->postJson('/api/v1/mail/spamfilter/wblist', array_merge(['server_id' => 1, 'wb' => 'W'], $body), $this->tenantHeaders($tenant));
+
+        $wblist(['rid' => 0, 'email' => 'friend@example.net'])->assertStatus(422)->assertJsonValidationErrors('rid');
+
+        foreach (['friend @example.net', "fri\tend@example.net", 'a"b@example.net', 'a\\b@example.net'] as $email) {
+            $wblist(['rid' => $user, 'email' => $email], 'admin')->assertStatus(422)->assertJsonValidationErrors('email');
+        }
+
+        $wblist(['rid' => $user, 'email' => 'friend@example.net'])->assertStatus(201);
+        $wblist(['rid' => 0, 'email' => '@example.org'], 'admin')->assertStatus(201);
     }
 
     public function test_clients_set_relay_settings_only_with_the_relayhost_limit(): void

@@ -4,6 +4,8 @@ namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\NormalizesMailInput;
 use App\Models\SpamfilterWBList;
+use App\Support\IspContext;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -15,7 +17,12 @@ use Illuminate\Foundation\Http\FormRequest;
  * `wb` is an UPPERCASE W/B string stored with exact casing (FR-005);
  * a non-zero rid must reference an existing spamfilter user (404 per the
  * YAML, checked in the controller). rid=0 is accepted but Rspamd-inert
- * (C-10) — use /mail/access-rules for global rules.
+ * (C-10) — use /mail/access-rules for global rules. Client and reseller
+ * keys name one of their spam filter users (the panel lists only those).
+ *
+ * The address has no spaces, control characters, quotes or backslashes
+ * (ISPConfig 3.4 spamfilter_whitelist/blacklist.tform.php), for every key:
+ * the server writes it into the Rspamd and Amavis configuration.
  */
 abstract class SpamfilterWBListRequest extends FormRequest
 {
@@ -37,6 +44,24 @@ abstract class SpamfilterWBListRequest extends FormRequest
         if ($input !== []) {
             $this->merge($input);
         }
+    }
+
+    protected function emailFormatRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if (preg_match('/^[^\x00-\x20\x7f"\\\\]+$/', (string) $value) !== 1) {
+                $fail('The address cannot contain spaces, control characters, quotes or backslashes.');
+            }
+        };
+    }
+
+    protected function ownSpamfilterUserRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if ((int) $value === 0 && ! app(IspContext::class)->authScope()->isAdmin) {
+                $fail('Choose one of your spam filter users.');
+            }
+        };
     }
 
     /**

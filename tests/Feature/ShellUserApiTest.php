@@ -172,6 +172,25 @@ class ShellUserApiTest extends SitesApiTestCase
         ], $this->authHeaders())->assertStatus(201);
     }
 
+    public function test_ssh_keys_are_public_keys_one_per_line(): void
+    {
+        $parentId = $this->seedVhost();
+        $create = fn (string $name, string $keys) => $this->postJson('/api/v1/sites/shell-users', [
+            'parent_domain_id' => $parentId, 'username' => $name, 'password' => 'Str0ng-Pass!x', 'ssh_rsa' => $keys,
+        ], $this->authHeaders());
+
+        foreach ([
+            "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----",
+            'not a key',
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOk user@host\ncommand=\"/bin/sh\"",
+        ] as $i => $keys) {
+            $create("bad{$i}", $keys)->assertStatus(422)->assertJsonValidationErrors('ssh_rsa');
+        }
+
+        $create('goodkeys', "# laptop\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOk user@host\n\nsk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNh= yubikey\n")
+            ->assertStatus(201);
+    }
+
     public function test_create_rejects_duplicate_full_username(): void
     {
         $parentId = $this->seedVhost();
@@ -196,7 +215,7 @@ class ShellUserApiTest extends SitesApiTestCase
             'parent_domain_id' => $parentId,
             'username' => 'pwuser',
             'password' => 'Str0ng-Pass!x',
-            'ssh_rsa' => 'ssh-rsa AAAAB3Nza...',
+            'ssh_rsa' => 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDqaExample user@laptop',
         ], $this->authHeaders())->assertStatus(201);
 
         $row = DB::table('shell_user')->where('shell_user_id', $response->json('id'))->first();
@@ -209,11 +228,11 @@ class ShellUserApiTest extends SitesApiTestCase
             'parent_domain_id' => $parentId,
             'username' => 'keyuser',
             'password' => 'IgnoredSecret',
-            'ssh_rsa' => 'ssh-rsa AAAAB3Nza...',
+            'ssh_rsa' => 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDqaExample user@laptop',
         ], $this->authHeaders())->assertStatus(201);
 
         $row = DB::table('shell_user')->where('shell_user_id', $response->json('id'))->first();
-        $this->assertSame('ssh-rsa AAAAB3Nza...', $row->ssh_rsa);
+        $this->assertSame('ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDqaExample user@laptop', $row->ssh_rsa);
         $this->assertTrue($row->password === null || $row->password === '');
     }
 

@@ -38,6 +38,11 @@ the HTTP API remains under `/api/v1`.
     `Define` variables in the Apache, nginx and proxy directives, set `AllowOverride Unrestricted`, or switch PHP-FPM
     between socket and TCP. A stored value sent back unchanged is kept. The directive blacklist files of ISPConfig are
     still not read; the API documentation said so wrongly.
+- Spam filter white- and blacklists: the address has no spaces, control characters, quotes or backslashes for every
+  key (the server writes it into the Rspamd and Amavis configuration), and client and reseller keys name one of their
+  spam filter users (`rid` 0 is admin-only), as in ISPConfig 3.4.
+- Shell users: `ssh_rsa` holds public keys only, one per line, comments and empty lines allowed (ISPConfig 3.3.3
+  `check_ssh_keys`). Before, a private key or any text was copied into the user's `authorized_keys`.
 
 ### Upgrade notes
 

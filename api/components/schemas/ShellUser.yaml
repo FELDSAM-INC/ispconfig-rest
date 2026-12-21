@@ -101,8 +101,11 @@ properties:
     type: string
     maxLength: 600
     nullable: true
-    description: SSH public key (used when the system SSH authentication mode is `key`)
-    example: "ssh-rsa AAAAB3NzaC1yc2E..."
+    description: |
+      SSH public keys, one per line (used when the system SSH authentication mode is `key`).
+      Every line that is not empty or a `#` comment holds a key type (`ssh-*`, `ecdsa-*`, `sk-*`) and
+      its base64 data; private keys are refused (ISPConfig 3.3.3 `check_ssh_keys`).
+    example: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOk user@laptop"
 
   chroot:
     type: string
