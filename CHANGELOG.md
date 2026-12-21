@@ -43,6 +43,10 @@ the HTTP API remains under `/api/v1`.
   spam filter users (`rid` 0 is admin-only), as in ISPConfig 3.4.
 - Shell users: `ssh_rsa` holds public keys only, one per line, comments and empty lines allowed (ISPConfig 3.3.3
   `check_ssh_keys`). Before, a private key or any text was copied into the user's `authorized_keys`.
+- Websites: an update can no longer change the type (an alias turned into a website left the alias limit for the
+  website limit), give a website a parent, move a vhost child to a parent on another server, or change the owner
+  (`sys_groupid`). The API does not move the child records of a website, so the previous owner kept its FTP, shell,
+  cron and database users of the moved website. Sending the stored values is accepted.
 
 ### Upgrade notes
 

@@ -108,6 +108,7 @@ properties:
       - `vhostalias`: alias domain with its own vhost configuration
 
       For `vhostsubdomain`/`vhostalias` a valid `parent_domain_id` is required.
+      Cannot be changed after creation (ISPConfig 3.4).
     example: vhost
 
   parent_domain_id:
@@ -116,7 +117,8 @@ properties:
     default: 0
     description: |
       ID of the parent web domain. Required (non-zero) when `type` is
-      `vhostsubdomain` or `vhostalias`; 0 for regular vhosts.
+      `vhostsubdomain` or `vhostalias`; 0 for regular vhosts. A new parent
+      must be on the server of the record (ISPConfig 3.4).
     example: 0
 
   vhost_type:
@@ -813,7 +815,8 @@ properties:
       System group ID (client group) that owns the web domain. Defaults to
       the admin group; supply a client group to assign the site to a client.
       Child resources (FTP/shell/cron/WebDAV users, folders, databases)
-      inherit this group.
+      inherit this group. An update cannot change it: the API does not move
+      the child records, so the previous owner would keep access to them.
     example: 10
 
   sys_perm_user:

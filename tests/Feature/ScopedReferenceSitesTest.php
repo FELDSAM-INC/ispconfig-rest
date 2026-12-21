@@ -41,14 +41,47 @@ class ScopedReferenceSitesTest extends TestCase
     public function test_website_update_cannot_transfer_ownership_outside_scope(): void
     {
         $before = DB::table('sys_datalog')->count();
-        $this->putJson('/api/v1/sites/web-domains/'.$this->vhost['clientA'], [
-            'sys_groupid' => $this->tenant('clientB')['groupid'],
-        ], $this->tenantHeaders('clientA'))->assertForbidden();
+        // The owner never changes on update: the API does not move the website's child records.
+        foreach (['clientA', 'admin'] as $actor) {
+            $this->putJson('/api/v1/sites/web-domains/'.$this->vhost['clientA'], [
+                'sys_groupid' => $this->tenant('clientB')['groupid'],
+            ], $this->tenantHeaders($actor))->assertStatus(422)->assertJsonValidationErrors('sys_groupid');
+        }
 
         $this->assertDatabaseHas('web_domain', [
             'domain_id' => $this->vhost['clientA'], 'sys_groupid' => $this->tenant('clientA')['groupid'],
         ]);
         $this->assertSame($before, DB::table('sys_datalog')->count());
+
+        // The stored owner sent back is accepted.
+        $this->putJson('/api/v1/sites/web-domains/'.$this->vhost['clientA'], [
+            'sys_groupid' => $this->tenant('clientA')['groupid'],
+        ], $this->tenantHeaders('clientA'))->assertOk();
+    }
+
+    public function test_website_type_and_parent_follow_ispconfig_3_4(): void
+    {
+        DB::table('server')->insert(['server_id' => 2, 'server_name' => 'web2', 'web_server' => 1, 'db_server' => 0, 'mirror_server_id' => 0, 'active' => 1]);
+        $other = (int) DB::table('web_domain')->insertGetId($this->ownedBy('clientA', [
+            'server_id' => 2, 'domain' => 'a-other.test', 'type' => 'vhost', 'active' => 'y',
+        ]), 'domain_id');
+        $alias = (int) DB::table('web_domain')->insertGetId($this->ownedBy('clientA', [
+            'server_id' => 1, 'domain' => 'a-alias.test', 'type' => 'vhostalias', 'parent_domain_id' => $this->vhost['clientA'], 'active' => 'y',
+            'document_root' => '/var/www/clients/clienta/weba', 'system_user' => 'weba', 'system_group' => 'clienta',
+        ]), 'domain_id');
+        $headers = $this->tenantHeaders('clientA');
+
+        // An alias turned into a website would leave the alias limit for the website limit.
+        foreach (['clientA', 'admin'] as $actor) {
+            $this->putJson("/api/v1/sites/web-domains/{$alias}", ['type' => 'vhost'], $this->tenantHeaders($actor))
+                ->assertStatus(422)->assertJsonValidationErrors('type');
+        }
+        $this->putJson("/api/v1/sites/web-domains/{$alias}", ['parent_domain_id' => $other], $headers)
+            ->assertStatus(422)->assertJsonPath('errors.parent_domain_id.0', 'The new parent website must be on the server of this website.');
+        $this->putJson("/api/v1/sites/web-domains/{$this->vhost['clientA']}", ['parent_domain_id' => $other], $headers)
+            ->assertStatus(422)->assertJsonValidationErrors('parent_domain_id');
+
+        $this->putJson("/api/v1/sites/web-domains/{$alias}", ['type' => 'vhostalias', 'parent_domain_id' => $this->vhost['clientA']], $headers)->assertOk();
     }
 
     public function test_website_creation_allows_own_and_managed_client_groups(): void
