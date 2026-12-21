@@ -22,6 +22,8 @@ properties:
     maxLength: 255
     description: |
       The zone's domain (placeholder `{DOMAIN}`). IDN names are accepted and stored ASCII-encoded and lower-cased.
+      The zone name follows the rules of `DnsSoa.origin` for client and reseller keys (no zone of another owner,
+      above or below it, no zone of the server itself).
     example: example.com
 
   ip:

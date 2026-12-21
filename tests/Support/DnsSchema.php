@@ -164,5 +164,13 @@ class DnsSchema
                 $table->boolean('active')->default(true);
             });
         }
+
+        // System settings (the domain module decides who may use a zone name).
+        if (! Schema::hasTable('sys_ini')) {
+            Schema::create('sys_ini', function (Blueprint $table): void {
+                $table->increments('sysini_id');
+                $table->text('config')->nullable();
+            });
+        }
     }
 }

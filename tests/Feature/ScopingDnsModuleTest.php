@@ -86,6 +86,64 @@ class ScopingDnsModuleTest extends TestCase
         $this->getJson("/api/v1/dns/slaves/{$slaveA}", $this->tenantHeaders('reseller'))->assertOk();
     }
 
+    /**
+     * @param  array<string, mixed>  $body
+     */
+    protected function createZone(string $origin, string $tenant = 'clientA', string $kind = 'soa', array $body = [])
+    {
+        $payload = $kind === 'soa'
+            ? ['server_id' => 1, 'origin' => $origin, 'ns' => 'ns1.provider.test', 'mbox' => 'hostmaster@provider.test']
+            : ['server_id' => 1, 'origin' => $origin, 'ns' => '203.0.113.9'];
+
+        return $this->postJson($kind === 'soa' ? '/api/v1/dns/soa' : '/api/v1/dns/slaves', array_merge($payload, $body), $this->tenantHeaders($tenant));
+    }
+
+    public function test_clients_cannot_take_zone_names_of_other_customers_or_of_the_server(): void
+    {
+        $this->seedZone('clientB', 'b-zone.test.');
+        DB::table('dns_slave')->insert($this->ownedBy('clientB', ['server_id' => 1, 'origin' => 'b-slave.test.', 'ns' => '203.0.113.1', 'active' => 'Y']));
+        $message = 'This zone name is reserved for the server or belongs to another customer (a zone with this name, above or below it exists).';
+
+        foreach (['soa', 'slave'] as $kind) {
+            // Below or above another customer's primary or secondary zone, and the server's own zones.
+            // (a single label such as localhost already fails the name format of a primary zone)
+            foreach (['shop.b-zone.test', 'mx.b-slave.test', 'localhost.localdomain', '127.in-addr.arpa', '255.in-addr.arpa', '0.in-addr.arpa', '10.in-addr.arpa'] as $origin) {
+                $this->createZone($origin, 'clientA', $kind)->assertStatus(422)->assertJsonPath('errors.origin.0', $message);
+            }
+            $this->createZone('localhost', 'clientA', $kind)->assertStatus(422)->assertJsonValidationErrors('origin');
+        }
+
+        $this->createZone('own.test')->assertStatus(201);
+        $this->createZone('5.168.192.in-addr.arpa')->assertStatus(201);
+        // The reseller sees clientA's zones as its own; the admin any name.
+        $this->createZone('www.own.test', 'reseller')->assertStatus(201);
+        $this->createZone('shop.b-zone.test', 'admin')->assertStatus(201);
+        $this->createZone('10.in-addr.arpa', 'admin', 'slave')->assertStatus(201);
+    }
+
+    public function test_a_zone_keeps_its_name_and_renames_follow_the_same_rule(): void
+    {
+        $this->seedZone('clientB', 'b-zone.test.');
+        $own = $this->seedZone('clientA', 'shop.b-zone.test.');
+
+        // A zone created before (for example by the admin) stays editable.
+        $this->putJson("/api/v1/dns/soa/{$own}", ['origin' => 'shop.b-zone.test', 'ttl' => 7200], $this->tenantHeaders('clientA'))->assertOk();
+        $this->putJson("/api/v1/dns/soa/{$own}", ['origin' => 'eshop.b-zone.test'], $this->tenantHeaders('reseller'))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('origin');
+        $this->putJson("/api/v1/dns/soa/{$own}", ['origin' => 'eshop.test'], $this->tenantHeaders('reseller'))->assertOk();
+    }
+
+    public function test_with_the_domain_module_only_the_servers_zones_are_reserved(): void
+    {
+        $this->seedZone('clientB', 'b-zone.test.');
+        DB::table('sys_ini')->insert(['sysini_id' => 1, 'config' => "[domains]\nuse_domain_module=y\n"]);
+
+        $this->createZone('shop.b-zone.test')->assertStatus(201);
+        $this->createZone('10.in-addr.arpa')->assertStatus(201);
+        $this->createZone('localhost.localdomain')->assertStatus(422)->assertJsonValidationErrors('origin');
+    }
+
     public function test_create_slave_zone_is_stamped_with_the_key_identity(): void
     {
         $this->postJson('/api/v1/dns/slaves', [

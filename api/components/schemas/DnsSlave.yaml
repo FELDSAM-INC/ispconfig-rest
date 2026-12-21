@@ -94,6 +94,10 @@ properties:
       pattern, which allows a trailing dot and `/` (for classless reverse
       zones, e.g. `0/25.2.0.192.in-addr.arpa`).
       Unique per DNS server (`origin` + `server_id`).
+      Client and reseller keys cannot use the server's own zones (localhost, the 0, 127 and 255
+      in-addr.arpa zones, the IPv6 loopback zone) and, without the domain module, in-addr.arpa, ip6.arpa
+      and one label below them, or the name of a primary or secondary zone of another owner, a name
+      below it or above it (ISPConfig 3.4 validate_zone_owner); a zone keeps the name it has.
     x-db-field: origin
     example: "example.com"
 

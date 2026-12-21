@@ -275,6 +275,20 @@ class DnsZoneWizardApiTest extends TestCase
         $this->assertStringContainsString('s:6:"active";s:1:"Y"', (string) $entries[count($entries) - 1]->data);
     }
 
+    public function test_the_wizard_cannot_create_a_zone_below_another_customers_zone(): void
+    {
+        DB::table('dns_soa')->insert($this->ownedBy('clientB', [
+            'server_id' => 1, 'origin' => 'example.com.', 'ns' => 'ns1.provider.net.', 'mbox' => 'hostmaster.example.com.', 'active' => 'Y',
+        ]));
+        $before = $this->lastDatalogId();
+
+        $this->postJson('/api/v1/dns/soa/from-template', $this->wizardPayload(['domain' => 'shop.example.com', 'email' => 'hostmaster@shop.example.com']), $this->tenantHeaders('clientA'))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('domain');
+
+        $this->assertSame([], $this->journalAfter($before));
+    }
+
     public function test_records_inherit_the_zones_server_and_owner(): void
     {
         $zoneId = (int) $this->postJson('/api/v1/dns/soa/from-template', $this->wizardPayload(), $this->tenantHeaders('clientA'))

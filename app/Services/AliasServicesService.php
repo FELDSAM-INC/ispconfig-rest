@@ -7,6 +7,7 @@ use App\Models\DnsRecord;
 use App\Models\DnsSoa;
 use App\Models\MailAliasDomain;
 use App\Models\MailDomain;
+use App\Support\DomainOwnership;
 use App\Support\IspContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -166,6 +167,9 @@ class AliasServicesService
             throw new ConflictHttpException('This DNS domain is already in use.');
         }
         $created = $zone === null && ($payload['dns_service'] ?? ($link === null || $link->dns_zone_id !== null || $sync));
+        if ($created && app(DomainOwnership::class)->zoneOfOtherOwner($scope, $alias->domain)) {
+            throw ValidationException::withMessages(['dns_service' => DomainOwnership::ZONE_OF_OTHER_OWNER]);
+        }
         $this->internal = true;
         try {
             if ($created) {

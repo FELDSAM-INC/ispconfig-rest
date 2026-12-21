@@ -3,6 +3,8 @@
 namespace App\Http\Requests;
 
 use App\Models\DnsSlave;
+use App\Support\DomainOwnership;
+use App\Support\IspContext;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\DB;
@@ -79,6 +81,19 @@ abstract class DnsSlaveRequest extends FormRequest
     public function after(): array
     {
         return [
+            // ISPConfig 3.4 validate_zone_owner (see DnsSoaRequest).
+            function (Validator $validator): void {
+                $origin = $this->input('origin');
+
+                if (! is_string($origin) || $validator->errors()->has('origin')
+                    || $origin === (string) ($this->currentSlave()?->getRawOriginal()['origin'] ?? '')) {
+                    return;
+                }
+
+                if (app(DomainOwnership::class)->zoneOfOtherOwner(app(IspContext::class)->authScope(), $origin)) {
+                    $validator->errors()->add('origin', DomainOwnership::ZONE_OF_OTHER_OWNER);
+                }
+            },
             function (Validator $validator): void {
                 if ($validator->errors()->isNotEmpty()) {
                     return;

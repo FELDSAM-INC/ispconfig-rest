@@ -100,6 +100,10 @@ properties:
       Renaming a zone needs an administrator or reseller key (legacy
       dns_soa_edit.php::onBeforeUpdate); a client key that changes it gets 422
       with `error_types.origin` = `feature-not-allowed`.
+      Client and reseller keys cannot use the server's own zones (localhost, the 0, 127 and 255
+      in-addr.arpa zones, the IPv6 loopback zone) and, without the domain module, in-addr.arpa, ip6.arpa
+      and one label below them, or the name of a primary or secondary zone of another owner, a name
+      below it or above it (ISPConfig 3.4 validate_zone_owner); a zone keeps the name it has.
     example: "example.com."
 
   ns:

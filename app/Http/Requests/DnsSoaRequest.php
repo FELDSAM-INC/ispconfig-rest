@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\DnsSoa;
 use App\Services\DnssecStatusService;
+use App\Support\DomainOwnership;
 use App\Support\IspContext;
 use App\Support\ProblemType;
 use App\Support\ProblemTypeCollector;
@@ -147,6 +148,21 @@ abstract class DnsSoaRequest extends FormRequest
 
                 app(ProblemTypeCollector::class)->tag('origin', ProblemType::FEATURE_NOT_ALLOWED);
                 $validator->errors()->add('origin', 'The zone name cannot be changed. Please contact your administrator to change the zone.');
+            },
+            // ISPConfig 3.4 validate_zone_owner: clients and resellers cannot
+            // use the server's own zones or a zone name of another owner, nor
+            // a name below or above it; a zone keeps the name it has.
+            function (Validator $validator): void {
+                $origin = $this->input('origin');
+
+                if (! is_string($origin) || $validator->errors()->has('origin')
+                    || $origin === (string) ($this->currentZone()?->getRawOriginal()['origin'] ?? '')) {
+                    return;
+                }
+
+                if (app(DomainOwnership::class)->zoneOfOtherOwner(app(IspContext::class)->authScope(), $origin)) {
+                    $validator->errors()->add('origin', DomainOwnership::ZONE_OF_OTHER_OWNER);
+                }
             },
             function (Validator $validator): void {
                 if ($validator->errors()->isNotEmpty()) {

@@ -20,6 +20,12 @@ the HTTP API remains under `/api/v1`.
   - For every key, transports, access actions, sources and relay settings are one line in the formats of ISPConfig
     3.4, so no value adds entries to the Postfix maps. Access actions are the Postfix access results (no `REDIRECT`,
     `FILTER` or `PREPEND`). A stored value sent back unchanged is kept.
+- DNS zones: a client or reseller key can no longer create a primary or secondary zone with the name of another
+  customer's zone, a name below it (`shop.example.com` next to another customer's `example.com`, which our name
+  servers would answer from) or above it, nor the server's own zones (`localhost`, the 0, 127 and 255 `in-addr.arpa`
+  zones, the IPv6 loopback zone) or `in-addr.arpa`, `ip6.arpa` and one label below them (ISPConfig 3.4
+  `validate_zone_owner`). With the domain module only the server's own zones are refused. The same holds for the zone
+  wizard and the zone of an alias domain. A zone keeps the name it has.
 
 ### Upgrade notes
 

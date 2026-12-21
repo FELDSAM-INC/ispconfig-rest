@@ -7,6 +7,8 @@ use App\Http\Requests\Concerns\ResolvesAssignedServer;
 use App\Models\DnsTemplate;
 use App\Services\DnssecStatusService;
 use App\Services\DnsZoneWizardService;
+use App\Support\DomainOwnership;
+use App\Support\IspContext;
 use App\Support\ProblemType;
 use App\Support\ProblemTypeCollector;
 use Illuminate\Foundation\Http\FormRequest;
@@ -157,9 +159,16 @@ class StoreDnsSoaFromTemplateRequest extends FormRequest
                 // A template the wizard cannot expand is a 422 on the
                 // template, not a 500 (deviation 4).
                 try {
-                    app(DnsZoneWizardService::class)->expand($template, $this->placeholderValues());
+                    $expanded = app(DnsZoneWizardService::class)->expand($template, $this->placeholderValues());
                 } catch (InvalidZoneTemplateException $e) {
                     $validator->errors()->add('template_id', $e->getMessage());
+
+                    return;
+                }
+
+                // ISPConfig 3.4 dns_wizard: validate_zone_owner on the zone name.
+                if (app(DomainOwnership::class)->zoneOfOtherOwner(app(IspContext::class)->authScope(), (string) ($expanded['zone']['origin'] ?? ''))) {
+                    $validator->errors()->add('domain', DomainOwnership::ZONE_OF_OTHER_OWNER);
                 }
             },
             // Spec 032: the wizard cannot request signing where ISPConfig

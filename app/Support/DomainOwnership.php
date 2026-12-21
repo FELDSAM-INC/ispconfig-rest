@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\DB;
  */
 class DomainOwnership
 {
+    public const ZONE_OF_OTHER_OWNER = 'This zone name is reserved for the server or belongs to another customer (a zone with this name, above or below it exists).';
+
     /** Website types whose name a client owns (validate_own_domain). */
     public const WEBSITE_TYPES = ['vhost', 'alias', 'subdomain', 'vhostsubdomain', 'vhostalias'];
 

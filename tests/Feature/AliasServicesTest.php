@@ -196,6 +196,17 @@ class AliasServicesTest extends SitesApiTestCase
         $this->assertDatabaseCount('sys_datalog', 0);
     }
 
+    public function test_no_alias_zone_below_another_customers_zone(): void
+    {
+        DB::table('dns_soa')->insert($this->ownedBy('clientB', ['server_id' => 1, 'origin' => 'b-shop.test.', 'ns' => 'ns1.test.', 'mbox' => 'hostmaster.b-shop.test.']));
+
+        $this->create(extra: ['domain' => 'pay.b-shop.test', 'dns_sync' => false, 'mail_service' => false])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('dns_service');
+        $this->assertDatabaseMissing('dns_soa', ['origin' => 'pay.b-shop.test.']);
+        $this->assertDatabaseCount('sys_datalog', 0);
+    }
+
     public function test_alias_deletion_detaches_zone_and_disables_mail_routing(): void
     {
         $alias = $this->create()->assertCreated()->json();
