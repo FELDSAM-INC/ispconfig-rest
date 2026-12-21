@@ -226,6 +226,18 @@ class DomainServicesTest extends SitesApiTestCase
         $this->assertDatabaseMissing('domain', ['domain' => 'new.test']);
     }
 
+    public function test_a_domain_below_a_domain_of_another_customer_is_rejected(): void
+    {
+        DB::table('dns_soa')->insert($this->ownedBy('clientB', ['server_id' => 1, 'origin' => 'b-zone.test.', 'ns' => 'ns1.test.', 'mbox' => 'hostmaster.b-zone.test.']));
+        DB::table('mail_domain')->insert($this->ownedBy('clientB', ['server_id' => 1, 'domain' => 'b-mail.test', 'active' => 'y']));
+
+        foreach (['pay.b-zone.test', 'lists.b-mail.test'] as $name) {
+            $this->create(['domain' => $name])->assertConflict();
+            $this->assertDatabaseMissing('domain', ['domain' => $name]);
+        }
+        $this->assertDatabaseCount('sys_datalog', 0);
+    }
+
     public function test_activation_is_owned_and_idempotent(): void
     {
         $this->create()->assertCreated();

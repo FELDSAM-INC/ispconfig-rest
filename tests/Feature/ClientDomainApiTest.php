@@ -4,9 +4,17 @@ namespace Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
 use Tests\Support\ClientApiTestCase;
+use Tests\Support\DomainNamesSchema;
 
 class ClientDomainApiTest extends ClientApiTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        DomainNamesSchema::create();
+    }
+
     /**
      * @param  array<string, mixed>  $overrides
      */
@@ -263,6 +271,26 @@ class ClientDomainApiTest extends ClientApiTestCase
     // ------------------------------------------------------------------
     // Delete
     // ------------------------------------------------------------------
+
+    public function test_a_domain_in_use_is_not_deleted(): void
+    {
+        $uses = [
+            'dns_soa' => ['origin' => 'used.tld.'],
+            'mail_domain' => ['domain' => 'used.tld'],
+            'web_domain' => ['domain' => 'blog.used.tld', 'type' => 'vhostsubdomain'],
+        ];
+
+        foreach ($uses as $table => $row) {
+            $id = $this->seedDomain(['domain' => 'used.tld']);
+            DB::table($table)->insert($row);
+
+            $this->deleteJson('/api/v1/clients/domains/'.$id, [], $this->authHeaders())->assertStatus(409);
+            $this->assertDatabaseHas('domain', ['domain_id' => $id]);
+
+            DB::table($table)->delete();
+            DB::table('domain')->delete();
+        }
+    }
 
     public function test_delete_returns_204_and_datalogs(): void
     {

@@ -15,6 +15,7 @@ use App\Models\DnsTemplate;
 use App\Models\MailDomain;
 use App\Models\WebChildDomain;
 use App\Models\WebDomain;
+use App\Support\DomainOwnership;
 use App\Support\IspContext;
 use App\Support\ProblemType;
 use Illuminate\Foundation\Http\FormRequest;
@@ -159,6 +160,11 @@ class DomainServicesService
 
     private function assertOwnership(string $name, int $group): void
     {
+        // A domain below a name of another customer (its domain, zone, website or mail domain) would take over
+        // that customer's subdomain on our servers.
+        if (app(DomainOwnership::class)->nameOfOtherOwner($this->context->authScope(), $name, false)) {
+            throw new ConflictHttpException('This domain is below a domain of another customer.');
+        }
         foreach (['domain' => 'domain', 'web_domain' => 'domain', 'mail_domain' => 'domain', 'dns_soa' => 'origin'] as $table => $field) {
             if (DB::table($table)->where($field, $field === 'origin' ? $name.'.' : $name)->where('sys_groupid', '!=', $group)->exists()) {
                 throw new ConflictHttpException('This domain is already in use.');

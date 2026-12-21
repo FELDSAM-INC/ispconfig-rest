@@ -30,6 +30,8 @@ class DomainOwnership
     /** ISPConfig 3.4 validate_domain::_regex_validate: labels of word characters and hyphens, no empty label. */
     public const WEBSITE_NAME = '/^(?=.{1,255}$)(\*\.)?([\w\-]+\.)+[a-zA-Z0-9\-]{2,63}$/D';
 
+    public const NAME_OF_OTHER_OWNER = 'This domain, a name above it or below it is used by another customer.';
+
     /** Website types whose name a client owns (validate_own_domain). */
     public const WEBSITE_TYPES = ['vhost', 'alias', 'subdomain', 'vhostsubdomain', 'vhostalias'];
 
@@ -194,6 +196,44 @@ class DomainOwnership
         if ($this->isServerHostname($scope, $domain)) {
             throw ValidationException::withMessages([$field => self::SERVER_HOSTNAME]);
         }
+    }
+
+    /**
+     * ISPConfig 3.4 domain_edit.php nameOfOtherOwner and shared_reverse_zone: below the admin, a domain of the domain
+     * module may not be the name of a client domain, mail domain, website, primary or secondary zone of another
+     * owner, a name below it or above it, nor in-addr.arpa, ip6.arpa and one label below them. Without $above, names
+     * above it (a subdomain of this name used by another owner) are allowed.
+     */
+    public function nameOfOtherOwner(AuthScope $scope, string $domain, bool $above = true): bool
+    {
+        if ($scope->isAdmin) {
+            return false;
+        }
+
+        $name = strtolower(trim($domain, '.'));
+
+        if ($name === '' || preg_match('/^([^.]+\.)?(in-addr|ip6)\.arpa$/D', $name) === 1) {
+            return true;
+        }
+
+        $names = self::withParents($name);
+        $above = $above ? '%.'.$this->likeEscape($name) : "\0";
+        $checks = [
+            'domain' => fn (Builder $query) => $query->whereIn('domain', $names)->orWhereRaw("LOWER(domain) LIKE ? ESCAPE '!'", [$above]),
+            'mail_domain' => fn (Builder $query) => $query->whereIn('domain', $names)->orWhereRaw("LOWER(domain) LIKE ? ESCAPE '!'", [$above]),
+            'web_domain' => fn (Builder $query) => $query->whereIn('domain', $names)->orWhereIn('domain', $this->wildcards($names))
+                ->orWhereRaw("LOWER(domain) LIKE ? ESCAPE '!'", [$above]),
+            'dns_soa' => fn (Builder $query) => $query->whereIn('origin', $this->origins($names))->orWhereRaw("LOWER(origin) LIKE ? ESCAPE '!'", [$above.'.']),
+            'dns_slave' => fn (Builder $query) => $query->whereIn('origin', $this->origins($names))->orWhereRaw("LOWER(origin) LIKE ? ESCAPE '!'", [$above.'.']),
+        ];
+
+        foreach ($checks as $table => $match) {
+            if ($this->notInGroups(DB::table($table), $scope)->where($match)->exists()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Rows of other owners: ISPConfig's sys_groupid NOT IN (groups of the user). */

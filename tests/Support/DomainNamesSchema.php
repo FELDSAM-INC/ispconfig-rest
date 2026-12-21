@@ -47,6 +47,16 @@ class DomainNamesSchema
             }
         }
 
+        if (! Schema::hasTable('mail_domain')) {
+            Schema::create('mail_domain', function (Blueprint $table) use ($sys): void {
+                $table->increments('domain_id');
+                $sys($table);
+                $table->unsignedInteger('server_id')->default(0);
+                $table->string('domain', 255)->default('');
+                $table->string('active', 1)->default('y');
+            });
+        }
+
         if (! Schema::hasTable('domain')) {
             Schema::create('domain', function (Blueprint $table) use ($sys): void {
                 $table->increments('domain_id');

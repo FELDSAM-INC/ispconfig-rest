@@ -47,6 +47,10 @@ the HTTP API remains under `/api/v1`.
   website limit), give a website a parent, move a vhost child to a parent on another server, or change the owner
   (`sys_groupid`). The API does not move the child records of a website, so the previous owner kept its FTP, shell,
   cron and database users of the moved website. Sending the stored values is accepted.
+- Domain module: a reseller key can no longer register the name of another customer's domain, zone, website or mail
+  domain, a name below it or above it, nor a shared reverse zone, and cannot rename a domain (ISPConfig 3.4). A domain
+  in use by a zone, mail domain or website is not deleted (409). Domain services refuse a domain below a domain of
+  another customer.
 
 ### Upgrade notes
 

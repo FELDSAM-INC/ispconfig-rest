@@ -23,7 +23,11 @@ properties:
   domain:
     type: string
     maxLength: 255
-    description: The domain name (unique)
+    description: |
+      The domain name (unique). Reseller keys cannot register the name of a client domain, mail
+      domain, website, primary or secondary zone of another owner, a name below it or above it,
+      nor in-addr.arpa, ip6.arpa and one label below them, and cannot rename a domain
+      (ISPConfig 3.4 domain_edit.php).
     example: example.com
     x-db-field: domain
 

@@ -109,6 +109,8 @@
         $ref: '../../components/responses/Forbidden.yaml'
       '404':
         $ref: '../../components/responses/NotFound.yaml'
+      '409':
+        $ref: '../../components/responses/Conflict.yaml'
       '500':
         $ref: '../../components/responses/InternalServerError.yaml'
 
@@ -162,7 +164,9 @@
     tags:
       - Client Domains
     summary: Delete a domain
-    description: Deletes a domain by its ID
+    description: |
+      Deletes a domain by its ID. A domain in use by a DNS zone, secondary zone,
+      mail domain or website is not deleted (409, ISPConfig tools_sites domain_usage).
     parameters:
       - name: id
         in: path

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\ClientSchema;
+use Tests\Support\DomainNamesSchema;
 use Tests\Support\TenantFixtures;
 use Tests\Support\TenantSchema;
 use Tests\TestCase;
@@ -19,6 +20,7 @@ class ClientSecurityBoundaryTest extends TestCase
         parent::setUp();
         ClientSchema::create();
         TenantSchema::create();
+        DomainNamesSchema::create();
         $this->seedTenants();
         DB::table('server')->insert([
             'server_id' => 1, 'server_name' => 'srv1', 'mail_server' => 1, 'web_server' => 1,
@@ -118,6 +120,26 @@ class ClientSecurityBoundaryTest extends TestCase
         $this->putJson('/api/v1/clients/domains/'.$domain, ['client_id' => $this->tenant('clientA')['client_id']], $this->tenantHeaders('reseller'))->assertOk();
         $this->assertDatabaseHas('domain', ['domain_id' => $domain, 'sys_groupid' => $this->tenant('clientA')['groupid']]);
         $this->putJson('/api/v1/clients/domains/'.$domain, ['client_id' => $foreign], $this->tenantHeaders('admin'))->assertOk();
+    }
+
+    public function test_resellers_cannot_register_names_of_other_customers(): void
+    {
+        DB::table('dns_soa')->insert($this->ownedBy('clientB', ['origin' => 'b-zone.test.']));
+        DB::table('web_domain')->insert($this->ownedBy('clientB', ['domain' => 'shop.b-site.test', 'type' => 'vhost']));
+        $client = $this->tenant('clientA')['client_id'];
+
+        foreach (['b-zone.test', 'pay.b-zone.test', 'b-site.test', '10.in-addr.arpa'] as $name) {
+            $this->postJson('/api/v1/clients/domains', ['domain' => $name, 'client_id' => $client], $this->tenantHeaders('reseller'))
+                ->assertStatus(422)
+                ->assertJsonValidationErrors('domain');
+        }
+
+        $id = $this->postJson('/api/v1/clients/domains', ['domain' => 'a-own.test', 'client_id' => $client], $this->tenantHeaders('reseller'))
+            ->assertCreated()->json('id');
+        // A reseller keeps the name of an existing domain; the admin may rename it.
+        $this->putJson("/api/v1/clients/domains/{$id}", ['domain' => 'a-renamed.test'], $this->tenantHeaders('reseller'))
+            ->assertStatus(422)->assertJsonValidationErrors('domain');
+        $this->postJson('/api/v1/clients/domains', ['domain' => 'pay.b-zone.test', 'client_id' => $client], $this->tenantHeaders('admin'))->assertCreated();
     }
 
     public function test_unreadable_assigned_templates_do_not_disclose_details(): void
