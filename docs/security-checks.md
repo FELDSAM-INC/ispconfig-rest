@@ -53,6 +53,7 @@ The source scanner copies only tracked/non-ignored files, without following syml
 credentials, vendor trees and reports. Dependencies have their separate lockfile audit. Gitleaks detects ISPConfig-format keys as well as its standard credential patterns. Exceptions are
 reviewed historical fingerprints and exact fixture/documentation matches restricted to their paths and rules.
 Each scan first injects synthetic keys into exception-bearing fixtures and verifies that they are detected and redacted.
+The same keys go into a file without exceptions; a random key that gitleaks skips there by itself is drawn again.
 
 ## Local Codex Security with a subscription
 

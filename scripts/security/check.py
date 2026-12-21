@@ -99,17 +99,34 @@ def secrets():
 
 
 def test_secret_exceptions(scanner):
-    # Real-scanner negative controls prevent fixture exceptions from hiding new credentials.
+    # Real-scanner negative controls prevent fixture exceptions from hiding new credentials. A file without
+    # exceptions gets the same keys: gitleaks' generic rule skips about one random value in 80 by itself
+    # (stop words, entropy), which says nothing about the exceptions, so such a value is drawn again.
     paths = ['README.md', 'tests/Feature/DnsAcmeChallengeApiTest.php',
              'api/components/schemas/MailDomain.yaml']
+    control = 'security-control/no-exceptions.txt'
+    for _ in range(5):
+        detected = scan_injected_secrets(scanner, paths, control)
+        if all(control in names for names in detected.values()):
+            break
+    else:
+        raise RuntimeError('Secret scanner negative control failed: injected credentials were not detected.')
+    for names in detected.values():
+        if names != set(paths) | {control}:
+            raise RuntimeError('Secret exceptions hid an injected credential or the report was not redacted.')
+
+
+def scan_injected_secrets(scanner, paths, control):
+    """Redacted findings per rule after adding fresh keys to copies of paths and to the control file."""
+    key = 'isp_' + random_secrets.token_hex(20)
+    generic = ''.join(random_secrets.SystemRandom().sample(string.ascii_letters + string.digits, 48))
     with tempfile.TemporaryDirectory(prefix='ispconfig-secret-control-') as temporary:
         directory = Path(temporary)
-        for name in paths:
+        for name in paths + [control]:
             target = directory / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            generic = ''.join(random_secrets.SystemRandom().sample(string.ascii_letters + string.digits, 48))
-            target.write_text((ROOT / name).read_text() + '\nisp_' + random_secrets.token_hex(20)
-                              + "\nAPI_KEY = '" + generic + "'\n")
+            original = (ROOT / name).read_text() if name != control else ''
+            target.write_text(original + '\n' + key + "\nAPI_KEY = '" + generic + "'\n")
         report = directory / 'report.json'
         result = subprocess.run(
             [scanner, 'dir', str(directory), '--config=' + str(ROOT / '.gitleaks.toml'),
@@ -119,11 +136,9 @@ def test_secret_exceptions(scanner):
         if result.returncode != 1 or not report.exists():
             raise RuntimeError('Secret scanner negative control failed: injected credentials were not detected.')
         findings = json.loads(report.read_text())
-        for rule in ['ispconfig-api-key', 'generic-api-key']:
-            detected = {Path(f['File']).relative_to(directory).as_posix() for f in findings
-                        if f['RuleID'] == rule and f['Secret'] == 'REDACTED'}
-            if detected != set(paths):
-                raise RuntimeError('Secret exceptions hid an injected credential or the report was not redacted.')
+        return {rule: {Path(f['File']).relative_to(directory).as_posix() for f in findings
+                       if f['RuleID'] == rule and f['Secret'] == 'REDACTED'}
+                for rule in ['ispconfig-api-key', 'generic-api-key']}
 
 
 def source():
