@@ -32,13 +32,19 @@ properties:
       - Unique per server (database unique key server_id + domain)
       - Must not be an existing local mail domain (legacy validate_isnot_maildomain)
       - Lowercased and IDN-encoded on save; cannot be changed after creation
+      - Client and reseller keys: one of their domains (mail domain, website, DNS zone, client domain)
+        or a name below it, also when the transport is updated (ISPConfig 3.4)
     example: example.com
     x-db-field: domain
     pattern: '^[a-zA-Z0-9][a-zA-Z0-9-]{0,61}[a-zA-Z0-9](?:\.[a-zA-Z]{2,})+$'
 
   transport:
     type: string
-    description: Raw Postfix transport definition (e.g., 'smtp:[mail.example.com]:587')
+    description: |
+      Postfix transport definition `type:nexthop` (e.g., 'smtp:[mail.example.com]:587'), one line
+      (ISPConfig 3.4 validate_transport). Client and reseller keys use the types smtp, uucp and slow
+      with a host, [host] or [IPv6 address] and an optional port, error with a text, or the null type
+      (':'); other types are admin-only. A stored value sent back unchanged is kept.
     example: smtp:[mail.example.com]:587
     maxLength: 255
     x-db-field: transport

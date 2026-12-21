@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\DomainNamesSchema;
 use Tests\Support\MailCompletionSchema;
 use Tests\Support\TenantFixtures;
 use Tests\Support\TenantSchema;
@@ -27,6 +28,7 @@ class ScopingMailModuleTest extends TestCase
 
         MailCompletionSchema::create();
         TenantSchema::create();
+        DomainNamesSchema::create();
         $this->seedTenants();
 
         // Spec 016: non-admin keys may only create on servers assigned to their account.
@@ -290,6 +292,10 @@ class ScopingMailModuleTest extends TestCase
         $this->setClientLimit('reseller', 'limit_mail_wblist', -1);
         $this->setClientLimit('reseller', 'limit_spamfilter_wblist', -1);
 
+        // Transports and access rules only for the key's own domains (ISPConfig 3.4).
+        DB::table('dns_soa')->insert($this->ownedBy('clientA', ['origin' => 'route.test.']));
+        DB::table('mail_domain')->insert($this->ownedBy('clientA', ['server_id' => 1, 'domain' => 'a-dom.test', 'active' => 'y']));
+
         $this->postJson('/api/v1/mail/transports', [
             'server_id' => 1,
             'domain' => 'route.test',
@@ -298,7 +304,7 @@ class ScopingMailModuleTest extends TestCase
 
         $this->postJson('/api/v1/mail/access-rules', [
             'server_id' => 1,
-            'source' => 'blocked@spam.test',
+            'source' => 'blocked@a-dom.test',
             'access' => 'REJECT',
         ], $this->tenantHeaders('clientA'))->assertStatus(201);
 

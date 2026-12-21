@@ -21,8 +21,9 @@ class StoreMailTransportRequest extends MailTransportRequest
                 'max:255',
                 'regex:/^[a-zA-Z0-9][a-zA-Z0-9-]{0,61}[a-zA-Z0-9](?:\.[a-zA-Z]{2,})+$/',
                 $this->notMailDomainRule(),
+                $this->ownDomainRule(),
             ],
-            'transport' => ['required', 'string', 'max:255'],
+            'transport' => ['required', 'string', 'max:255', $this->transportRule()],
             'sort_order' => ['sometimes', 'integer', 'min:0', 'max:10'],
             'active' => ['sometimes', 'boolean'],
         ];

@@ -3,8 +3,12 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ValidatesSpamfilterPolicy;
+use App\Models\MailDomain;
+use App\Services\SitesConfigService;
+use App\Support\IspContext;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Shared behavior for mail-domain writes, mirroring the legacy form
@@ -15,7 +19,13 @@ use Illuminate\Foundation\Http\FormRequest;
  *    validation, as promised by the MailDomain schema description;
  *  - the y/n flags accept booleans as well as legacy 'y'/'n' strings
  *    (constitution: the API speaks booleans, YesNoBoolean stores y/n);
- *  - the DKIM private key must parse via openssl (legacy validate_dkim).
+ *  - the DKIM private key must parse via openssl (legacy validate_dkim);
+ *  - relay_host/relay_user/relay_pass have the ISPConfig 3.4 formats (one
+ *    line, Postfix next hops), so no key can add lines to the Postfix maps
+ *    built from them. Clients and resellers set them only with the client
+ *    limit "relayhost" and the system setting "show per domain relay
+ *    options" (mail_domain_edit.php); otherwise they are ignored, as in the
+ *    panel: a new domain gets none, an update keeps the stored ones.
  */
 abstract class MailDomainRequest extends FormRequest
 {
@@ -73,6 +83,49 @@ abstract class MailDomainRequest extends FormRequest
         }
     }
 
+    public const RELAY_FORMATS = [
+        'relay_host' => ['/^((\[[A-Za-z0-9.:_-]{1,253}\]|[A-Za-z0-9._-]{1,253})(:\d{1,5})?(, ?(\[[A-Za-z0-9.:_-]{1,253}\]|[A-Za-z0-9._-]{1,253})(:\d{1,5})?)*)?$/D', 'Invalid relayhost. Enter a host name or IP address, optionally in square brackets and with :port.'],
+        'relay_user' => ['/^[^:\x00-\x1F\x7F]{0,255}$/Du', 'Invalid relayhost user. One line without colon.'],
+        'relay_pass' => ['/^[^\x00-\x1F\x7F]{0,255}$/Du', 'Invalid relayhost password. One line without control characters.'],
+    ];
+
+    /**
+     * ISPConfig 3.4 format of a relay field; a stored value sent back
+     * unchanged is kept (keep_stored_values).
+     */
+    protected function relayRule(string $field): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($field): void {
+            $route = $this->route('mailDomain');
+            $stored = $route instanceof MailDomain ? $route->getRawOriginal($field) : null;
+
+            if ($value === null || ($stored !== null && (string) $stored === (string) $value)) {
+                return;
+            }
+
+            if (preg_match(self::RELAY_FORMATS[$field][0], (string) $value) !== 1) {
+                $fail(self::RELAY_FORMATS[$field][1]);
+            }
+        };
+    }
+
+    /** Whether the acting key may set the relay fields (mail_domain_edit.php). */
+    protected function relayAllowed(): bool
+    {
+        $scope = app(IspContext::class)->authScope();
+
+        if ($scope->isAdmin) {
+            return true;
+        }
+
+        $limit = $scope->clientId > 0
+            ? DB::table('client')->where('client_id', $scope->clientId)->value('limit_relayhost')
+            : null;
+
+        return $limit === 'y'
+            && (app(SitesConfigService::class)->globalConfig('mail')['show_per_domain_relay_options'] ?? 'n') === 'y';
+    }
+
     /**
      * Validated data ready for MailDomain::fill(): nullable inputs mapped
      * to the columns' NOT NULL '' defaults, dkim_selector falling back to
@@ -87,8 +140,17 @@ abstract class MailDomainRequest extends FormRequest
         // Spec 026: the level lives in spamfilter_users, not in mail_domain.
         unset($data['spamfilter_policy_id']);
 
+        $relayAllowed = $this->relayAllowed();
+        $update = $this->route('mailDomain') instanceof MailDomain;
+
         foreach (['relay_host', 'relay_user', 'relay_pass'] as $field) {
-            if (array_key_exists($field, $data) && $data[$field] === null) {
+            if (! $relayAllowed) {
+                unset($data[$field]);
+
+                if (! $update) {
+                    $data[$field] = '';
+                }
+            } elseif (array_key_exists($field, $data) && $data[$field] === null) {
                 $data[$field] = '';
             }
         }

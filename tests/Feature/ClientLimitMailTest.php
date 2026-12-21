@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\DomainNamesSchema;
 use Tests\Support\MailCompletionSchema;
 use Tests\Support\TenantFixtures;
 use Tests\Support\TenantSchema;
@@ -25,6 +26,7 @@ class ClientLimitMailTest extends TestCase
 
         MailCompletionSchema::create();
         TenantSchema::create();
+        DomainNamesSchema::create();
         $this->seedTenants();
 
         // Spec 016: non-admin keys may only create on servers assigned to their account.
@@ -181,6 +183,7 @@ class ClientLimitMailTest extends TestCase
         DB::table('mail_transport')->insert($this->ownedBy('clientA', [
             'server_id' => 1, 'domain' => 'r1.test', 'transport' => 'smtp:relay1.test', 'active' => 'y',
         ]));
+        DB::table('web_domain')->insert($this->ownedBy('clientA', ['server_id' => 1, 'domain' => 'r2.test', 'type' => 'vhost']));
 
         $this->postJson('/api/v1/mail/transports', [
             'server_id' => 1, 'domain' => 'r2.test', 'transport' => 'smtp:relay2.test',

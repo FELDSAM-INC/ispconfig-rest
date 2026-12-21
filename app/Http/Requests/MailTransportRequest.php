@@ -4,6 +4,8 @@ namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\NormalizesMailInput;
 use App\Models\MailTransport;
+use App\Support\DomainOwnership;
+use App\Support\IspContext;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +19,12 @@ use Illuminate\Support\Facades\DB;
  *  - domain IDN + lowercase, unique per server (DB unique key -> 409 in the
  *    controller), not an existing local mail domain
  *    (validate_isnot_maildomain);
- *  - transport is the raw Postfix transport string;
+ *  - transport: one line "type:nexthop" (ISPConfig 3.4 validate_transport); for
+ *    clients and resellers the nexthop format of smtp/uucp/slow, nothing for
+ *    the null type, and no custom types (only error);
+ *  - domain: for clients and resellers one of their domains or a subdomain
+ *    of it (3.4 validate_own_domain), so a key cannot route the mail of
+ *    another customer's domain;
  *  - sort_order 0-10, default 5 (C-5);
  *  - server_id immutable on update (legacy reverts changes).
  */
@@ -59,6 +66,69 @@ abstract class MailTransportRequest extends FormRequest
         $record = $this->route('mailTransport');
 
         return $record instanceof MailTransport ? $record : null;
+    }
+
+    public const TRANSPORT_FORMAT = 'The destination is not valid for this type: a host name or IP address, optionally in brackets and with :port, a one-line text for the type error, nothing for the type null.';
+
+    public const TRANSPORT_CUSTOM = 'Only the administrator can use the type custom.';
+
+    public const DOMAIN_OWNER = 'The domain must be one of your domains or a subdomain of it.';
+
+    /**
+     * ISPConfig 3.4 validate_transport. A stored value sent back unchanged is
+     * kept (keep_stored_values), so older transports stay editable.
+     */
+    protected function transportRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            $value = (string) $value;
+            $stored = $this->currentTransport()?->getRawOriginal('transport');
+
+            if ($stored !== null && $value === (string) $stored) {
+                return;
+            }
+
+            if (preg_match('/^[A-Za-z0-9._-]*(?::[^\x00-\x1F\x7F]*)?$/D', $value) !== 1) {
+                $fail(self::TRANSPORT_FORMAT);
+
+                return;
+            }
+
+            if (app(IspContext::class)->authScope()->isAdmin) {
+                return;
+            }
+
+            $parts = explode(':', $value, 2);
+            $type = isset($parts[1]) ? $parts[0] : 'custom';
+            $nexthop = $parts[1] ?? '';
+
+            if (in_array($type, ['smtp', 'uucp', 'slow'], true)) {
+                // empty, host, [host] or [IPv6 address], each with an optional port; the host does not start with a hyphen
+                if (preg_match('/^(?:(?!\[?-)(?:\[[A-Za-z0-9.:-]{1,253}\]|[A-Za-z0-9.-]{1,253})(?::\d{1,5})?)?$/D', $nexthop) !== 1) {
+                    $fail(self::TRANSPORT_FORMAT);
+                }
+            } elseif ($type === '') {
+                if ($nexthop !== '') {
+                    $fail(self::TRANSPORT_FORMAT);
+                }
+            } elseif ($type !== 'error') {
+                $fail(self::TRANSPORT_CUSTOM);
+            }
+        };
+    }
+
+    /**
+     * ISPConfig 3.4 validate_own_domain: a client or reseller routes only its
+     * own domains (mail domain, website, DNS zone, client domain) and the
+     * names below them.
+     */
+    protected function ownDomainRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if (! app(DomainOwnership::class)->ownsNameOrParent(app(IspContext::class)->authScope(), (string) $value)) {
+                $fail(self::DOMAIN_OWNER);
+            }
+        };
     }
 
     /**

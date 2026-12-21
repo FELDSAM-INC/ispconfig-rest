@@ -79,9 +79,9 @@ class StoreMailDomainRequest extends MailDomainRequest
             // optional — legacy has no validators on any of them
             // (mail_domain.tform.php:144-167) and Postfix consumes
             // relay_host alone (IP-authorized smarthosts need no SASL).
-            'relay_host' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'relay_user' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'relay_pass' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'relay_host' => ['sometimes', 'nullable', 'string', 'max:255', $this->relayRule('relay_host')],
+            'relay_user' => ['sometimes', 'nullable', 'string', 'max:255', $this->relayRule('relay_user')],
+            'relay_pass' => ['sometimes', 'nullable', 'string', 'max:255', $this->relayRule('relay_pass')],
             'active' => ['sometimes', 'boolean'],
             'local_delivery' => ['sometimes', 'boolean'],
             // Optional owning client (resolved to its sys_group on create).

@@ -18,8 +18,8 @@ class StoreMailAccessRequest extends MailAccessRequest
     {
         return [
             'server_id' => ['required', 'integer', $this->mailServerRule()],
-            'source' => ['required', 'string', 'max:255'],
-            'access' => ['sometimes', 'string', 'max:255'],
+            'source' => ['required', 'string', 'max:255', $this->sourceRule()],
+            'access' => ['sometimes', 'string', 'max:255', $this->accessRule()],
             'type' => ['sometimes', 'string', Rule::in(['recipient', 'sender', 'client'])],
             'active' => ['sometimes', 'boolean'],
         ];

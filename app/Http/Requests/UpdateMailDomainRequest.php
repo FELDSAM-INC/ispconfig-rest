@@ -63,9 +63,9 @@ class UpdateMailDomainRequest extends MailDomainRequest
             // validators). Omission preserves the stored value, an explicit
             // "" clears it — documented deviation from legacy's
             // restore-if-empty (mail_domain_edit.php:315-317).
-            'relay_host' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'relay_user' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'relay_pass' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'relay_host' => ['sometimes', 'nullable', 'string', 'max:255', $this->relayRule('relay_host')],
+            'relay_user' => ['sometimes', 'nullable', 'string', 'max:255', $this->relayRule('relay_user')],
+            'relay_pass' => ['sometimes', 'nullable', 'string', 'max:255', $this->relayRule('relay_pass')],
             'active' => ['sometimes', 'boolean'],
             'local_delivery' => ['sometimes', 'boolean'],
             // Spec 026: spam filter level of the domain.

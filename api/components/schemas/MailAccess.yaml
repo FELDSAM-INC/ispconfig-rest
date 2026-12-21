@@ -28,7 +28,9 @@ properties:
     type: string
     description: |
       Source pattern to match
-      - Can be an email address, domain, or IP address/network
+      - An email address, user@, @domain or a domain; for the type client a host name or IP address
+        (ISPConfig 3.4 wblist_source)
+      - Client and reseller keys: an email address of one of their mail domains on the rule's server
       - Email/domain values are lowercased and IDN-encoded on save
       - Unique per server in combination with `type` (database unique key)
     example: "spammer@example.com"
@@ -41,7 +43,11 @@ properties:
       Postfix access(5) action for matching messages
       - 'REJECT': Reject the message (blacklist, legacy blacklist default)
       - 'OK': Allow the message (whitelist, legacy whitelist default)
-      - Other Postfix access(5) actions may be supported
+      - Also DUNNO, DISCARD, HOLD, DEFER, DEFER_IF_REJECT, DEFER_IF_PERMIT or a 4xx/5xx code, each
+        optionally followed by one line of text (ISPConfig 3.4); no REDIRECT, FILTER or PREPEND
+      - Client and reseller keys: OK or REJECT only, types recipient and sender, and no new sender
+        whitelist (sender + OK) entries
+      - A stored value sent back unchanged is kept
     default: "REJECT"
     example: "REJECT"
     maxLength: 255

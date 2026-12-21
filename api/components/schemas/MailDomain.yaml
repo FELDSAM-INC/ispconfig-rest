@@ -101,7 +101,11 @@ properties:
     description: |
       Relay host for outbound email
       - Leave empty to use the default mail server
-      - Format: hostname or IP address with optional port (host:port)
+      - Format: host, [host] or [IPv6 address] with optional :port, several separated by commas
+        (ISPConfig 3.4); one line
+      - Client and reseller keys set the relay fields only with the client limit `limit_relayhost`
+        and the system setting "show per domain relay options"; otherwise they are ignored (a new
+        domain gets none, an update keeps the stored values)
     maxLength: 255
     example: "smtp.example.com:587"
     x-db-field: relay_host
@@ -111,6 +115,7 @@ properties:
     description: |
       Username for authenticating with the relay host
       - Optional; leave empty when the relay host authorizes by IP (no SASL)
+      - One line without colon
     maxLength: 255
     example: "user@example.com"
     x-db-field: relay_user
@@ -121,6 +126,7 @@ properties:
     description: |
       Password for authenticating with the relay host
       - Optional; leave empty when the relay host authorizes by IP (no SASL)
+      - One line without control characters
       - Never returned in responses
     writeOnly: true
     maxLength: 255

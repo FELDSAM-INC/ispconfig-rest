@@ -5,6 +5,29 @@ the HTTP API remains under `/api/v1`.
 
 ## [Unreleased]
 
+### Security
+
+- Mail routing: a client or reseller key can no longer route or filter the mail of another customer (ISPConfig 3.4
+  parity).
+  - Transports: only for the key's own domains (mail domain, website, DNS zone or client domain) and the names below
+    them; the next hop of smtp, uucp and slow is a host, `[host]` or `[IPv6 address]` with an optional port; other
+    types than error and null (`:`) are admin-only. Before, a client key could send `gmail.com` to its own server.
+  - Access rules: only email addresses of the key's own mail domains on the rule's server, with `OK` (whitelist) or
+    `REJECT` (blacklist), types recipient and sender, and no new sender whitelist entries. Before, a client key could
+    redirect or accept the mail of any address.
+  - Per-domain relay settings: only with the client limit `limit_relayhost` and the system setting "show per domain
+    relay options"; otherwise ignored, as in the panel.
+  - For every key, transports, access actions, sources and relay settings are one line in the formats of ISPConfig
+    3.4, so no value adds entries to the Postfix maps. Access actions are the Postfix access results (no `REDIRECT`,
+    `FILTER` or `PREPEND`). A stored value sent back unchanged is kept.
+
+### Upgrade notes
+
+- Rows written before by client keys are not changed. Review transports and access rules of clients, for example
+  `SELECT t.domain, t.transport, t.sys_groupid FROM mail_transport t WHERE t.sys_groupid <> 1` and
+  `SELECT a.source, a.access, a.type, a.sys_groupid FROM mail_access a WHERE a.sys_groupid <> 1`. A client can no
+  longer change such a row while it fails the new checks.
+
 ## [1.7.0] - 2026-12-21
 
 ### Added
