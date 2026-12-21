@@ -36,6 +36,11 @@ the HTTP API remains under `/api/v1`.
 - Let's Encrypt status: `excluded_domains` also lists wildcard names, which ISPConfig 3.4 leaves out of the
   certificate because the HTTP challenge cannot cover them.
 
+### Security
+
+- Dependencies with published advisories updated within their major versions: Laravel 12.77, Symfony 7.4.27,
+  Guzzle 7.19.1 (psr7 2.13.8), league/commonmark 2.10.15, Carbon 3.16, phpdotenv 5.8.1, Pint 1.33.
+
 ### Upgrade notes
 
 - `ispconfig-rest update --tag v1.7.0`. No migrations; the installer and the manager are unchanged.
