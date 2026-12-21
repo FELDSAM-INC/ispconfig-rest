@@ -279,6 +279,14 @@ trait ValidatesDnsRdata
 
             if ($banBackslash && str_contains($value, '\\')) {
                 $fail("The {$attribute} must not contain backslashes — the value is quoted verbatim without escaping.");
+
+                return;
+            }
+
+            // ISPConfig 3.4 validate_txt_data: a backslash escapes the next character; a trailing one would escape the
+            // closing quote of the zone-file string and break the zone.
+            if (preg_match('/^(?:[^\\\\]++|\\\\.)*+$/sD', $value) !== 1) {
+                $fail("The {$attribute} must not end with a backslash that escapes nothing.");
             }
         };
     }

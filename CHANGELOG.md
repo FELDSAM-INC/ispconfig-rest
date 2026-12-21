@@ -51,6 +51,10 @@ the HTTP API remains under `/api/v1`.
   domain, a name below it or above it, nor a shared reverse zone, and cannot rename a domain (ISPConfig 3.4). A domain
   in use by a zone, mail domain or website is not deleted (409). Domain services refuse a domain below a domain of
   another customer.
+- DNS: no field of a record takes a line break, which added lines to the zone file (for example in RP data), and TXT
+  and DKIM data cannot end with a backslash that escapes the closing quote. Zones take no networks in `also_notify` and
+  only network addresses (no host bits) in `xfer`: BIND refused such a configuration and stopped loading the zones of
+  the whole server (ISPConfig 3.4 `validate_ip`, `validate_no_line_break`, `validate_txt_data`).
 
 ### Upgrade notes
 

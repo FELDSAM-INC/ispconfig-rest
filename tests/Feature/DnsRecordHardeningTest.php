@@ -204,6 +204,18 @@ class DnsRecordHardeningTest extends TestCase
     // US1 — DS / TLSA / SSHFP matrices (FR-002..FR-004, NC-1)
     // ==================================================================
 
+    public function test_no_record_field_takes_a_line_break_or_a_dangling_backslash(): void
+    {
+        // A line break would add lines (records, $INCLUDE) to the zone file; ISPConfig 3.4 refuses it in every field.
+        $this->assertRejected(['type' => 'A', 'name' => "www\nevil", 'data' => '192.0.2.1'], 'name', 'name with LF');
+        $this->assertRejected(['type' => 'RP', 'name' => 'rp', 'data' => "admin.example.com. txt.example.com.\nevil IN A 192.0.2.66"], 'data', 'RP with LF');
+        $this->assertRejected(['type' => 'MX', 'name' => 'mail', 'hostname' => "mx.example.com\r\nevil", 'priority' => 10], 'hostname', 'MX with CRLF');
+        // A trailing backslash escapes the closing quote of the zone-file string.
+        $this->assertRejected(['type' => 'TXT', 'name' => 'txt', 'data' => 'abc\\'], 'data', 'TXT dangling backslash');
+
+        $this->postRecord(['type' => 'TXT', 'name' => 'txt', 'data' => 'a\\\\b \\; c'])->assertStatus(201);
+    }
+
     public function test_ds_digest_matrix(): void
     {
         $base = ['name' => 'example.com.', 'type' => 'DS', 'key_tag' => 2371, 'algorithm' => 13];

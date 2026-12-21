@@ -60,6 +60,7 @@ class UpdateDnsRecordRequest extends DnsRecordRequest
     public function after(): array
     {
         return [
+            fn (Validator $validator) => $this->lineBreakChecks($validator),
             function (Validator $validator): void {
                 $gate = array_merge(
                     ['name', 'type', 'zone', 'data'],

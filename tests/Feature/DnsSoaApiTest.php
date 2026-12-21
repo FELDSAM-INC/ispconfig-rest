@@ -298,6 +298,11 @@ class DnsSoaApiTest extends TestCase
             'refresh below legacy minimum' => [$this->validPayload(['refresh' => 30]), 'refresh'],
             'bad xfer ip list' => [$this->validPayload(['xfer' => 'not-an-ip']), 'xfer'],
             'also_notify rejects any' => [$this->validPayload(['also_notify' => 'any']), 'also_notify'],
+            // BIND refuses these and stops loading the zones of the server (ISPConfig 3.4 validate_ip).
+            'also_notify rejects networks' => [$this->validPayload(['also_notify' => '192.0.2.0/24']), 'also_notify'],
+            'xfer network with host bits' => [$this->validPayload(['xfer' => '192.0.2.1/24']), 'xfer'],
+            'xfer IPv6 network with host bits' => [$this->validPayload(['xfer' => '2001:db8::1/64']), 'xfer'],
+            'xfer fractional prefix' => [$this->validPayload(['xfer' => '192.0.2.0/24.5']), 'xfer'],
         ];
 
         foreach ($cases as $label => [$payload, $errorField]) {
@@ -310,6 +315,13 @@ class DnsSoaApiTest extends TestCase
 
         $this->assertSame(0, DB::table('dns_soa')->count());
         $this->assertSame(0, DB::table('sys_datalog')->count());
+    }
+
+    public function test_network_addresses_are_accepted_in_the_transfer_list(): void
+    {
+        $this->postJson('/api/v1/dns/soa', $this->validPayload(['xfer' => '192.0.2.0/24,2001:db8::/64,198.51.100.7', 'also_notify' => '198.51.100.7']), $this->authHeaders())
+            ->assertStatus(201)
+            ->assertJsonPath('xfer', '192.0.2.0/24,2001:db8::/64,198.51.100.7');
     }
 
     public function test_create_duplicate_origin_returns_409_problem(): void

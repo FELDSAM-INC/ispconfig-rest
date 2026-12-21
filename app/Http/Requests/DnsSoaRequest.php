@@ -281,8 +281,22 @@ abstract class DnsSoaRequest extends FormRequest
                 if ($prefix !== null) {
                     $max = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false ? 128 : 32;
 
-                    if (! is_numeric($prefix) || (int) $prefix < 1 || (int) $prefix > $max) {
+                    // ISPConfig 3.4 validate_ip: BIND takes no networks in also-notify and only network
+                    // addresses (no host bits) in address match lists; it refuses the configuration
+                    // otherwise and stops loading the zones of the server.
+                    if ($attribute === 'also_notify' || ! ctype_digit($prefix) || (int) $prefix < 1 || (int) $prefix > $max) {
                         $fail("The :attribute contains an invalid prefix length: {$entry}.");
+
+                        return;
+                    }
+
+                    $bits = '';
+                    foreach (str_split((string) inet_pton($ip)) as $byte) {
+                        $bits .= str_pad(decbin(ord($byte)), 8, '0', STR_PAD_LEFT);
+                    }
+
+                    if (str_contains(substr($bits, (int) $prefix), '1')) {
+                        $fail("The :attribute must name the network address of a range (no host bits): {$entry}.");
 
                         return;
                     }

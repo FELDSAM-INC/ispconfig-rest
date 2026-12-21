@@ -48,6 +48,7 @@ class StoreDnsRecordRequest extends DnsRecordRequest
     public function after(): array
     {
         return [
+            fn (Validator $validator) => $this->lineBreakChecks($validator),
             fn (Validator $validator) => $this->zoneLevelChecks($validator),
         ];
     }

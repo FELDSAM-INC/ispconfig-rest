@@ -515,6 +515,20 @@ abstract class DnsRecordRequest extends FormRequest
     // ------------------------------------------------------------------
 
     /**
+     * ISPConfig 3.4 validate_dns::validate_no_line_break on every field of
+     * every record type: a value of a zone file line has no line break, so
+     * it cannot add lines (records, $INCLUDE) to the zone file.
+     */
+    protected function lineBreakChecks(Validator $validator): void
+    {
+        foreach ($this->all() as $field => $value) {
+            if (is_string($value) && strpbrk($value, "\r\n") !== false && ! $validator->errors()->has((string) $field)) {
+                $validator->errors()->add((string) $field, "The {$field} must not contain line breaks.");
+            }
+        }
+    }
+
+    /**
      * Dispatch the per-type zone-level checks. Wired through after() by
      * StoreDnsRecordRequest (always) and UpdateDnsRecordRequest (only when
      * name/type/zone/data-affecting fields are submitted — FR-012).

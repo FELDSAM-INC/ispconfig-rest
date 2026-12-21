@@ -143,7 +143,8 @@ properties:
     description: |
       The record data in wire format. For structured types this is composed
       by the server from the type-specific meta fields; for simple types it
-      is supplied directly:
+      is supplied directly. No field of a record takes a line break, and in
+      TXT and DKIM data a backslash escapes the next character (ISPConfig 3.4):
       - A: IPv4 address (e.g., 192.0.2.1)
       - AAAA: IPv6 address (e.g., 2001:db8::1)
       - CNAME/NS/PTR/ALIAS/DNAME: target hostname (e.g., example.com.)

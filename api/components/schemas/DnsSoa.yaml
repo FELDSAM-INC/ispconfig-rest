@@ -203,7 +203,8 @@ properties:
     nullable: true
     description: |
       Comma-separated list of IP addresses allowed to perform zone transfers
-      (AXFR). Leave empty to disallow transfers.
+      (AXFR), or networks given by their network address (`192.0.2.0/24`, no
+      host bits), or `any`. Leave empty to disallow transfers.
     example: "192.168.1.1,10.0.0.2"
 
   also_notify:
@@ -211,7 +212,7 @@ properties:
     nullable: true
     description: |
       Comma-separated list of IP addresses to also notify when the zone
-      changes.
+      changes; no networks (BIND refuses them, ISPConfig 3.4).
     example: "192.168.1.2,192.168.1.3"
 
   update_acl:
