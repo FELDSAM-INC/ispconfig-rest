@@ -98,7 +98,7 @@ class MonitorDataService
             'status' => $this->aggregateStatus($latest),
             'load_average' => $this->loadAverage($serverLoad),
             'uptime' => $this->uptimeSeconds($serverLoad),
-            'memory_usage' => $this->memoryUsage($this->decode($latest['mem_usage']->data ?? null)),
+            'memory_usage' => $this->memoryUsage($latest),
             'disk_usage' => $this->diskUsage($this->decode($latest['disk_usage']->data ?? null)),
             'services' => $this->services($this->decode($latest['services']->data ?? null)),
             'last_updated' => $this->lastUpdated($latest),
@@ -268,12 +268,36 @@ class MonitorDataService
     }
 
     /**
+     * Memory usage percent from the newer of two collectors: mem_usage, a
+     * /proc/meminfo map, and the last value of the `mem` series of sys_usage,
+     * the same percentage. ISPConfig 3.4 runs mem_usage once a day at 04:05
+     * and sys_usage every 5 minutes (3.3: every 5 minutes and every minute;
+     * server/lib/classes/cron.d/100-monitor_mem_usage.inc.php,
+     * 100-monitor_sys_usage.inc.php).
+     *
+     * @param  array<string, object{type: string, created: int|string, data: ?string, state: string}>  $latest
+     */
+    private function memoryUsage(array $latest): ?float
+    {
+        $meminfo = $this->meminfoUsage($this->decode($latest['mem_usage']->data ?? null));
+        $series = $this->decode($latest['sys_usage']->data ?? null)['mem'] ?? null;
+        $last = is_array($series) && $series !== [] ? $series[array_key_last($series)] : null;
+        $recent = is_numeric($last) ? round((float) $last, 2) : null;
+
+        if ($recent === null || $meminfo === null) {
+            return $recent ?? $meminfo;
+        }
+
+        return (int) $latest['sys_usage']->created >= (int) $latest['mem_usage']->created ? $recent : $meminfo;
+    }
+
+    /**
      * Memory usage percent from the mem_usage blob — a /proc/meminfo map
      * with values in bytes: (MemTotal - MemAvailable) / MemTotal * 100.
      *
      * @param  array<mixed>|null  $blob
      */
-    private function memoryUsage(?array $blob): ?float
+    private function meminfoUsage(?array $blob): ?float
     {
         if ($blob === null || ! isset($blob['MemTotal'], $blob['MemAvailable'])) {
             return null;

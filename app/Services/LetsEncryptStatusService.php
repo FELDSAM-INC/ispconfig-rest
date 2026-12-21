@@ -174,7 +174,9 @@ class LetsEncryptStatusService
     }
 
     /**
-     * Domains left out of an issued certificate (letsencrypt.inc.php:390).
+     * Domains left out of an issued certificate (letsencrypt.inc.php:390):
+     * names that do not point to the server, and on ISPConfig 3.4 wildcard
+     * names, which the HTTP challenge cannot cover (letsencrypt.inc.php:429).
      *
      * @param  array<string, mixed>  $raw
      * @return array<int, string>
@@ -188,6 +190,9 @@ class LetsEncryptStatusService
 
             if ($reason === 'domain_not_reachable' && $domain !== null) {
                 $domains[] = $domain;
+            } elseif (preg_match("/^Wildcard domain (\\S+) is not supported by the let's encrypt http challenge, so excluding it/i", trim((string) $message), $match)
+                && ($wildcard = $this->hostname($match[1])) !== null) {
+                $domains[] = $wildcard;
             }
         }
 

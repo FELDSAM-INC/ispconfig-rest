@@ -288,7 +288,10 @@ properties:
   usertheme:
     type: string
     maxLength: 32
-    description: Theme for the user interface
+    pattern: '^[a-zA-Z0-9_-]{1,32}$'
+    description: |
+      Theme of the ISPConfig panel for the client's login: the name of a theme folder. `default` is the
+      design of ISPConfig 3.4, `classic` the earlier one (on ISPConfig 3.3, `default` is the only theme).
     default: default
     example: default
 
@@ -616,12 +619,6 @@ properties:
     default: false
     example: false
 
-  limit_aps:
-    type: integer
-    description: Maximum number of application installer packages (-1 for unlimited)
-    default: -1
-    example: 10
-
   # Cron Limits
   limit_cron:
     type: integer
@@ -832,7 +829,9 @@ properties:
   ssh_rsa:
     type: string
     maxLength: 600
-    description: SSH RSA public key
+    description: |
+      SSH public key of the client. ISPConfig 3.3 adds it to the `authorized_keys` of every new shell user of
+      the client; ISPConfig 3.4 no longer does, there each shell user has its own keys (shell user `ssh_rsa`).
     example: "ssh-rsa AAAAB3NzaC1yc2E..."
 
 example:

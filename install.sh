@@ -2,7 +2,7 @@
 #
 # ISPConfig REST API — installer
 #
-# Installs the REST API onto an existing ISPConfig 3.3 server:
+# Installs the REST API onto an existing ISPConfig 3.3 or 3.4 server:
 #   • reads the runtime DB credentials from ISPConfig's own config file;
 #   • creates the API-owned metadata tables using a privileged (root) DB login,
 #     the way ISPConfig's own installer does — so the runtime user never needs

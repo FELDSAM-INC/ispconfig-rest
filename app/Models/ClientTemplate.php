@@ -98,7 +98,6 @@ class ClientTemplate extends BaseModel
         'limit_webdav_user',
         'limit_backup',
         'limit_directive_snippets',
-        'limit_aps',
         // DNS
         'dns_servers',
         'limit_dns_zone',
@@ -124,12 +123,14 @@ class ClientTemplate extends BaseModel
     ];
 
     /**
-     * template_id is exposed as `id`.
+     * template_id is exposed as `id`. limit_aps (APS installer) is gone in
+     * ISPConfig 3.4 (upd_0109.sql) and hidden on 3.3.
      *
      * @var array<int, string>
      */
     protected $hidden = [
         'template_id',
+        'limit_aps',
     ];
 
     /**
@@ -173,7 +174,6 @@ class ClientTemplate extends BaseModel
         'limit_ftp_user' => 'integer',
         'limit_shell_user' => 'integer',
         'limit_webdav_user' => 'integer',
-        'limit_aps' => 'integer',
         'limit_cron' => 'integer',
         'limit_cron_frequency' => 'integer',
         'limit_traffic_quota' => 'integer',

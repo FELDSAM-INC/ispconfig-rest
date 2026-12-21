@@ -209,6 +209,7 @@ class MailSchema
                 $table->boolean('web_server')->default(false);
                 $table->boolean('dns_server')->default(false);
                 $table->unsignedInteger('mirror_server_id')->default(0);
+                $table->unsignedInteger('dbversion')->default(1);
                 $table->boolean('active')->default(true);
             });
         }

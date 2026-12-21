@@ -26,7 +26,8 @@ return [
     |--------------------------------------------------------------------------
     | Collector data older than these ages (seconds) is treated as unknown
     | (FR-011, owner decision 2026-09-14): disk and database sizes are
-    | collected every 5 minutes, mailbox storage every 15 minutes.
+    | collected every 5 minutes, mailbox storage every 15 minutes. Servers on
+    | ISPConfig 3.4 use `ispconfig_3_4` below.
     */
 
     'usage' => [
@@ -55,6 +56,30 @@ return [
             'harddisk_quota' => 300,
             'database_size' => 300,
             'email_quota' => 900,
+        ],
+
+        /*
+        |----------------------------------------------------------------------
+        | ISPConfig 3.4 collectors
+        |----------------------------------------------------------------------
+        | ISPConfig 3.4 collects disk quota once a day at 23:45, mailbox quota
+        | at 23:50 and database sizes every hour at :30 (same cron classes).
+        | These values apply to servers whose `server.dbversion` is 109 or
+        | higher (App\Services\CollectorCadenceService); a daily value stays
+        | trusted for 26 hours, an hourly one for 2 hours.
+        */
+
+        'ispconfig_3_4' => [
+            'interval' => [
+                'harddisk_quota' => 86400,
+                'database_size' => 3600,
+                'email_quota' => 86400,
+            ],
+            'stale_after' => [
+                'harddisk_quota' => 93600,
+                'database_size' => 7200,
+                'email_quota' => 93600,
+            ],
         ],
     ],
 

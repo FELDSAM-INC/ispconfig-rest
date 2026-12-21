@@ -171,6 +171,59 @@ class UsageFreshnessApiTest extends UsageApiTestCase
         }
     }
 
+    public function test_servers_on_ispconfig_3_4_report_the_daily_and_hourly_collectors(): void
+    {
+        // ISPConfig 3.4's updater writes dbversion 109 for the server it updates.
+        DB::table('server')->where('server_id', 1)->update(['dbversion' => 109]);
+
+        $freshness = $this->freshness();
+
+        $this->assertSame(86400, $freshness['web_disk']['interval_seconds']);
+        $this->assertSame(93600, $freshness['web_disk']['stale_after_seconds']);
+        $this->assertSame(86400, $freshness['mail_storage']['interval_seconds']);
+        $this->assertSame(93600, $freshness['mail_storage']['stale_after_seconds']);
+        $this->assertSame(3600, $freshness['database_size']['interval_seconds']);
+        $this->assertSame(7200, $freshness['database_size']['stale_after_seconds']);
+    }
+
+    public function test_a_daily_value_of_an_ispconfig_3_4_server_stays_known(): void
+    {
+        DB::table('server')->where('server_id', 1)->update(['dbversion' => 109]);
+        // Collected yesterday at 23:45, read 20 hours later.
+        $this->blob(1, 'harddisk_quota', ['user' => ['web1' => ['used' => '100', 'soft' => '0', 'hard' => '0', 'files' => '1']]], 72000);
+        $this->blob(1, 'database_size', [['database_name' => 'c1a', 'size' => 4096]], 3000);
+
+        $summary = $this->summary();
+
+        $this->assertSame(102400, $summary['web_disk']['used_bytes']);
+        $this->assertSame($this->iso(-14400), $summary['freshness']['web_disk']['next_expected_at']);
+        $this->assertSame(4096, $summary['database_size']['used_bytes']);
+    }
+
+    public function test_the_same_age_is_stale_on_an_ispconfig_3_3_server(): void
+    {
+        $this->blob(1, 'harddisk_quota', ['user' => ['web1' => ['used' => '100', 'soft' => '0', 'hard' => '0', 'files' => '1']]], 72000);
+
+        $this->assertNull($this->summary()['web_disk']['used_bytes']);
+    }
+
+    public function test_during_the_update_the_slowest_server_decides_the_cadence(): void
+    {
+        // server 2 is already on 3.4, server 1 still on 3.3.
+        DB::table('server')->where('server_id', 2)->update(['dbversion' => 109]);
+        $this->site('clientA', 'a2.test', ['system_user' => 'web2', 'server_id' => 2, 'hd_quota' => 512]);
+        $this->blob(1, 'harddisk_quota', ['user' => ['web1' => ['used' => '100', 'soft' => '0', 'hard' => '0', 'files' => '1']]], 120);
+        $this->blob(2, 'harddisk_quota', ['user' => ['web2' => ['used' => '200', 'soft' => '0', 'hard' => '0', 'files' => '2']]], 36000);
+
+        $summary = $this->summary();
+
+        $this->assertSame(86400, $summary['freshness']['web_disk']['interval_seconds']);
+        // Each server's value is judged by its own collector: both are known.
+        $this->assertSame(307200, $summary['web_disk']['used_bytes']);
+        // Database sizes come only from server 1, which still collects every 5 minutes.
+        $this->assertSame(300, $summary['freshness']['database_size']['interval_seconds']);
+    }
+
     public function test_freshness_adds_no_collector_query(): void
     {
         $this->blob(1, 'harddisk_quota', ['user' => ['web1' => ['used' => '100', 'soft' => '0', 'hard' => '0', 'files' => '1']]], 120);

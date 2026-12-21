@@ -1,6 +1,6 @@
 # ISPConfig REST API
 
-A modern, contract-first REST API for [ISPConfig 3.3](https://www.ispconfig.org/), built on Laravel 12. It exposes ISPConfig's full administration surface — clients, DNS, mail, sites, servers, monitoring, and system configuration — as ~270 industry-standard REST endpoints, while remaining a first-class citizen of ISPConfig's own change-management system.
+A modern, contract-first REST API for [ISPConfig 3.3 and 3.4](https://www.ispconfig.org/), built on Laravel 12. It exposes ISPConfig's full administration surface — clients, DNS, mail, sites, servers, monitoring, and system configuration — as ~270 industry-standard REST endpoints, while remaining a first-class citizen of ISPConfig's own change-management system.
 
 ## How it works
 
@@ -14,7 +14,8 @@ See the [changelog](CHANGELOG.md) for release notes and upgrade requirements.
 
 - PHP ≥ 8.3
 - Composer
-- Network access to an ISPConfig 3.3 MySQL database (`dbispconfig`) — reverse-engineered against 3.3.0p1, validated live against 3.3.1p1
+- Network access to an ISPConfig 3.3 or 3.4 MySQL database (`dbispconfig`) — reverse-engineered against 3.3.0p1,
+  validated live against 3.3.1p1 and 3.3.2p1, tested against the schemas of 3.3.2p1 and 3.4.0
 
 ## Extensions
 
@@ -44,7 +45,7 @@ Related projects:
 
 ## Install on an ISPConfig server (recommended)
 
-Run the installer on your existing ISPConfig 3.3 host and it wires everything up:
+Run the installer on your existing ISPConfig 3.3 or 3.4 host and it wires everything up:
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/FELDSAM-INC/ispconfig-rest/main/install.sh | sudo bash

@@ -147,6 +147,31 @@ class ShellUserApiTest extends SitesApiTestCase
             ->assertJsonStructure(['errors' => ['username']]);
     }
 
+    public function test_names_of_website_users_and_leading_dots_or_dashes_are_refused(): void
+    {
+        // Without a prefix the submitted name is the system user name; ISPConfig 3.4 refuses web<N>
+        // (the website users) and names starting with . or -, and its server skips such accounts.
+        $config = (string) DB::table('sys_ini')->where('sysini_id', 1)->value('config');
+        DB::table('sys_ini')->where('sysini_id', 1)->update(['config' => str_replace('shelluser_prefix=[CLIENTNAME]', 'shelluser_prefix=', $config)]);
+        $parentId = $this->seedVhost();
+
+        foreach (['web1', 'web42', '.hidden', '-x'] as $bad) {
+            $this->postJson('/api/v1/sites/shell-users', [
+                'parent_domain_id' => $parentId,
+                'username' => $bad,
+                'password' => 'Str0ng-Pass!x',
+            ], $this->authHeaders())
+                ->assertStatus(422)
+                ->assertJsonStructure(['errors' => ['username']]);
+        }
+
+        $this->postJson('/api/v1/sites/shell-users', [
+            'parent_domain_id' => $parentId,
+            'username' => 'web1deploy',
+            'password' => 'Str0ng-Pass!x',
+        ], $this->authHeaders())->assertStatus(201);
+    }
+
     public function test_create_rejects_duplicate_full_username(): void
     {
         $parentId = $this->seedVhost();

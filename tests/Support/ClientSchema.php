@@ -109,7 +109,9 @@ class ClientSchema
                 $table->integer('limit_webdav_user')->default(0);
                 $table->string('limit_backup', 1)->default('y');
                 $table->string('limit_directive_snippets', 1)->default('n');
-                $table->integer('limit_aps')->default(-1);
+                if (! IspconfigSchema::is34()) {
+                    $table->integer('limit_aps')->default(-1);
+                }
                 $table->unsignedInteger('default_dnsserver')->default(1);
                 $table->text('db_servers')->nullable();
                 $table->integer('limit_dns_zone')->default(-1);
@@ -217,7 +219,9 @@ class ClientSchema
                 $table->integer('limit_webdav_user')->default(0);
                 $table->string('limit_backup', 1)->default('y');
                 $table->string('limit_directive_snippets', 1)->default('n');
-                $table->integer('limit_aps')->default(-1);
+                if (! IspconfigSchema::is34()) {
+                    $table->integer('limit_aps')->default(-1);
+                }
                 $table->text('dns_servers')->nullable();
                 $table->integer('limit_dns_zone')->default(-1);
                 $table->integer('default_slave_dnsserver')->default(0);
@@ -340,6 +344,7 @@ class ClientSchema
                 $table->boolean('dns_server')->default(false);
                 $table->boolean('db_server')->default(false);
                 $table->unsignedInteger('mirror_server_id')->default(0);
+                $table->unsignedInteger('dbversion')->default(1);
                 $table->boolean('active')->default(true);
             });
         }

@@ -165,7 +165,7 @@ class MailUserApiTest extends MailCompletionApiTestCase
         $this->assertSame('Y', $sfData['new']['local']);
     }
 
-    public function test_create_hashes_non_ascii_passwords_via_iso_8859_1(): void
+    public function test_create_hashes_non_ascii_passwords_as_utf_8(): void
     {
         $this->seedDomain();
 
@@ -174,10 +174,27 @@ class MailUserApiTest extends MailCompletionApiTestCase
 
         $hash = (string) DB::table('mail_user')->where('email', 'user@example.com')->value('password');
 
-        // CRYPTMAIL: UTF-8 -> ISO-8859-1 before crypt (tform_base:1372-1376).
+        // CRYPTMAIL hashes the UTF-8 bytes mail clients send (ISPConfig 3.3.3+, #7066); the
+        // ISO-8859-1 conversion of older releases made Dovecot refuse such passwords.
+        $this->assertSame($hash, crypt('pässwörd1', $hash));
         $latin1 = mb_convert_encoding('pässwörd1', 'ISO-8859-1', 'UTF-8');
-        $this->assertSame($hash, crypt($latin1, $hash));
-        $this->assertNotSame($hash, crypt('pässwörd1', $hash));
+        $this->assertNotSame($hash, crypt($latin1, $hash));
+    }
+
+    public function test_create_refuses_addresses_ispconfig_3_4_does_not_serve(): void
+    {
+        $this->seedDomain();
+
+        // ISPConfig 3.4 allows letters, digits, . _ + - in the local part, starting and ending
+        // with a letter or digit (mail_user.tform.php); its mail plugins skip other addresses.
+        foreach (['a$b@example.com', 'a/b@example.com', '.ab@example.com', 'ab-@example.com', '"a b"@example.com'] as $bad) {
+            $response = $this->postJson('/api/v1/mail/users', $this->validPayload(['email' => $bad]), $this->authHeaders());
+            $response->assertStatus(422);
+            $this->assertArrayHasKey('email', $response->json('errors'), $bad);
+        }
+
+        $this->postJson('/api/v1/mail/users', $this->validPayload(['email' => 'first.last+tag@example.com']), $this->authHeaders())
+            ->assertStatus(201);
     }
 
     public function test_create_normalizes_idn_email_and_respects_existing_spamfilter_user(): void

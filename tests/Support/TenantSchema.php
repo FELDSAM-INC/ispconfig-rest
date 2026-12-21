@@ -137,6 +137,7 @@ class TenantSchema
                 $table->boolean('dns_server')->default(false);
                 $table->boolean('db_server')->default(false);
                 $table->unsignedInteger('mirror_server_id')->default(0);
+                $table->unsignedInteger('dbversion')->default(1);
                 $table->boolean('active')->default(true);
             });
         } else {

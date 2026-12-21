@@ -28,18 +28,15 @@ class LegacyCrypt
     }
 
     /**
-     * Hash a mailbox password in the legacy CRYPTMAIL format
-     * (tform_base.inc.php:1372-1376): the cleartext is converted from UTF-8
-     * to ISO-8859-1 before hashing ("The password for the mail system needs
-     * to be converted to latin1 before it is hashed"), then run through the
-     * same SHA-512 crypt as CRYPT (auth.inc.php::crypt_password with
-     * $charset = 'ISO-8859-1').
+     * Hash a mailbox password (CRYPTMAIL): the same SHA-512 crypt as CRYPT, of
+     * the UTF-8 bytes that mail clients send. ISPConfig before 3.3.3 converted
+     * the password to ISO-8859-1 first, so Dovecot refused passwords with
+     * characters such as umlauts; 3.3.3 and 3.4 hash the UTF-8 bytes
+     * (tform_base.inc.php CRYPTMAIL, #7066).
      */
     public static function hashMail(string $cleartextPassword): string
     {
-        $converted = mb_convert_encoding($cleartextPassword, 'ISO-8859-1', 'UTF-8');
-
-        return self::hash($converted === false ? $cleartextPassword : $converted);
+        return self::hash($cleartextPassword);
     }
 
     /**
@@ -51,13 +48,19 @@ class LegacyCrypt
     }
 
     /**
-     * Verify a cleartext password against a stored CRYPTMAIL hash.
+     * Verify a cleartext password against a stored CRYPTMAIL hash: of the
+     * UTF-8 bytes, or of the ISO-8859-1 conversion that ISPConfig before 3.3.3
+     * and earlier API releases stored.
      */
     public static function verifyMail(string $cleartextPassword, string $hash): bool
     {
+        if (self::verify($cleartextPassword, $hash)) {
+            return true;
+        }
+
         $converted = mb_convert_encoding($cleartextPassword, 'ISO-8859-1', 'UTF-8');
 
-        return self::verify($converted === false ? $cleartextPassword : $converted, $hash);
+        return $converted !== false && $converted !== $cleartextPassword && self::verify($converted, $hash);
     }
 
     /**

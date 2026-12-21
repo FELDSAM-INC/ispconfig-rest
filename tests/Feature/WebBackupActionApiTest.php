@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
+use Tests\Support\IspconfigSchema;
 use Tests\Support\WebBackupApiTestCase;
 
 /**
@@ -50,6 +51,27 @@ class WebBackupActionApiTest extends WebBackupApiTestCase
         $this->assertRemoteActionRows([
             ['server_id' => self::BACKUP_SERVER, 'action_type' => 'backup_restore', 'action_param' => (string) $backup],
         ]);
+    }
+
+    public function test_the_job_records_the_acting_user_on_ispconfig_3_4(): void
+    {
+        $website = $this->website('clientA');
+        $backup = $this->backup($website);
+
+        $this->postJson($this->url($website, "/backups/{$backup}/restore"), [], $this->tenantHeaders('clientA'))
+            ->assertStatus(201);
+
+        $row = (array) DB::table('sys_remoteaction')->first();
+
+        if (! IspconfigSchema::is34()) {
+            // ISPConfig 3.3 has no such column; the insert must not name it.
+            $this->assertArrayNotHasKey('sys_userid', $row);
+
+            return;
+        }
+
+        // The panel's job notifications list the rows of the logged-in user (3.4, upd_0109.sql).
+        $this->assertSame($this->tenant('clientA')['userid'], (int) $row['sys_userid']);
     }
 
     public function test_restore_while_the_same_restore_is_pending_returns_409(): void

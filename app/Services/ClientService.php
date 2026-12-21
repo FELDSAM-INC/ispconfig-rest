@@ -516,7 +516,8 @@ class ClientService
 
     /**
      * Legacy tform field defaults the DB cannot supply: added_date (today)
-     * and added_by (the acting interface user), language 'en'.
+     * and added_by (the acting interface user), language 'en', and created_at
+     * (the Unix time, as ISPConfig 3.4's client_edit.php sets it).
      *
      * @param  array<string, mixed>  $payload
      */
@@ -529,6 +530,8 @@ class ClientService
         if (! array_key_exists('added_by', $payload)) {
             $client->setAttribute('added_by', $this->context->username());
         }
+
+        $client->setAttribute('created_at', time());
 
         if (blank($client->getAttributes()['language'] ?? null)) {
             $client->setAttribute('language', 'en');

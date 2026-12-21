@@ -126,7 +126,6 @@ abstract class ClientTemplateRequest extends FormRequest
             'limit_ftp_user',
             'limit_shell_user',
             'limit_webdav_user',
-            'limit_aps',
             'limit_cron',
             'limit_cron_frequency',
             'limit_traffic_quota',

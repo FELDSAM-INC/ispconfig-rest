@@ -4,16 +4,26 @@ namespace App\Services;
 
 use App\Models\RemoteAction;
 use App\Models\WebDomain;
+use App\Support\IspContext;
+use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
  * Queues backup remote actions exactly like legacy plugin_backuplist.inc.php
  * (spec 018 research R1-R3, R9): direct inserts into sys_remoteaction — the
  * documented Principle II exception (plan.md Complexity Tracking).
+ *
+ * ISPConfig 3.4 records the acting panel user in sys_remoteaction.sys_userid
+ * (upd_0109.sql; plugin_backuplist.inc.php), and the panel's job notifications
+ * list only the rows of the logged-in user. The column is written where it
+ * exists, so jobs queued through the API show up for that user too.
  */
 class RemoteActionService
 {
+    private static ?bool $hasUserColumn = null;
+
     public function __construct(protected WebBackupService $backups) {}
 
     /**
@@ -51,9 +61,10 @@ class RemoteActionService
             }
 
             $actions = [];
+            $user = $this->hasUserColumn() ? ['sys_userid' => App::make(IspContext::class)->authScope()->sysUserId] : [];
 
             foreach ($serverIds as $serverId) {
-                $id = DB::table('sys_remoteaction')->insertGetId([
+                $id = DB::table('sys_remoteaction')->insertGetId($user + [
                     'server_id' => $serverId,
                     'tstamp' => time(),
                     'action_type' => $actionType,
@@ -67,5 +78,14 @@ class RemoteActionService
 
             return $actions;
         });
+    }
+
+    /**
+     * Whether sys_remoteaction has sys_userid (ISPConfig 3.4 and later); asked
+     * once per process.
+     */
+    private function hasUserColumn(): bool
+    {
+        return self::$hasUserColumn ??= Schema::hasColumn('sys_remoteaction', 'sys_userid');
     }
 }

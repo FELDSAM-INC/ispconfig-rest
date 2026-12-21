@@ -381,12 +381,6 @@ properties:
     default: false
     example: false
 
-  limit_aps:
-    type: integer
-    description: Maximum number of application installer packages (-1 for unlimited)
-    default: -1
-    example: 10
-
   # DNS
   dns_servers:
     type: string

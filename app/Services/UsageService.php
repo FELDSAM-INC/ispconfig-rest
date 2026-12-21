@@ -20,7 +20,9 @@ use Illuminate\Validation\ValidationException;
  * database sizes (database_size, bytes) and traffic (via TrafficPeriodService).
  * Every blob is matched only to the resource's own server (research R1); blobs
  * older than `config('api.usage.stale_after')` are treated as missing
- * (FR-011). Unknown values are null, never errors. Nothing is written.
+ * (FR-011) — per server, since ISPConfig 3.4 collects less often
+ * (CollectorCadenceService). Unknown values are null, never errors. Nothing is
+ * written.
  */
 class UsageService
 {
@@ -35,6 +37,7 @@ class UsageService
         private readonly MonitorDataService $monitor,
         private readonly TrafficPeriodService $traffic,
         private readonly ClientLimitService $limits,
+        private readonly CollectorCadenceService $cadence,
     ) {}
 
     /**
@@ -160,7 +163,8 @@ class UsageService
      * itself has aged out: that is what lets a consumer tell "measured hours
      * ago" from "never measured", which the metric alone cannot express because
      * it reports null in both cases. Both timestamps are null together; the two
-     * interval fields describe the installation and are always present.
+     * interval fields are always present and describe the slowest contributing
+     * server, or the installation when the account has no such resource.
      *
      * @param  array<int, array<string, array{data: array<mixed>|null, created: int}>>  $blobs
      * @param  array<string, array{0: string, 1: array<int, int|string>}>  $metrics  metric => [monitor type, contributing server ids]
@@ -171,7 +175,7 @@ class UsageService
         $freshness = [];
 
         foreach ($metrics as $metric => [$type, $serverIds]) {
-            $interval = (int) config('api.usage.interval.'.$type, 0);
+            $interval = $this->cadence->interval($type, $serverIds);
             $oldest = null;
 
             foreach (array_unique(array_map('intval', $serverIds)) as $serverId) {
@@ -186,7 +190,7 @@ class UsageService
 
             $freshness[$metric] = [
                 'interval_seconds' => $interval,
-                'stale_after_seconds' => (int) config('api.usage.stale_after.'.$type, 0),
+                'stale_after_seconds' => $this->cadence->staleAfter($type, $serverIds),
                 'measured_at' => $this->iso($oldest),
                 'next_expected_at' => $oldest === null || $interval <= 0 ? null : $this->iso($oldest + $interval),
             ];
@@ -446,7 +450,7 @@ class UsageService
             return null;
         }
 
-        $staleAfter = (int) config('api.usage.stale_after.'.$type, 0);
+        $staleAfter = $this->cadence->staleAfter($type, [$serverId]);
 
         if ($staleAfter > 0 && Carbon::now()->getTimestamp() - $blob['created'] > $staleAfter) {
             return null;

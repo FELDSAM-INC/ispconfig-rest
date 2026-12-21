@@ -308,6 +308,9 @@ class SitesSchema
         if (! Schema::hasTable('sys_remoteaction')) {
             Schema::create('sys_remoteaction', function (Blueprint $table): void {
                 $table->increments('action_id');
+                if (IspconfigSchema::is34()) {
+                    $table->unsignedInteger('sys_userid')->default(0);
+                }
                 $table->unsignedInteger('server_id')->default(0);
                 $table->integer('tstamp')->default(0);
                 $table->string('action_type', 64);
@@ -382,6 +385,7 @@ class SitesSchema
                 $table->boolean('dns_server')->default(false);
                 $table->boolean('db_server')->default(false);
                 $table->unsignedInteger('mirror_server_id')->default(0);
+                $table->unsignedInteger('dbversion')->default(1);
                 $table->text('config')->nullable();
                 $table->boolean('active')->default(true);
             });

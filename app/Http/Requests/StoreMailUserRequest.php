@@ -30,6 +30,9 @@ class StoreMailUserRequest extends MailUserRequest
                 'string',
                 'max:255',
                 'email:rfc',
+                // The characters the ISPConfig 3.4 panel allows (mail_user.tform.php); its
+                // mail plugins skip other addresses (rspamd_plugin, maildrop_plugin).
+                'regex:/^[a-z0-9]([a-z0-9._+-]*[a-z0-9])?@[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/iD',
                 Rule::unique('mail_user', 'email'),
                 $this->noActiveForwardRule(),
             ],

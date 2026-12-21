@@ -19,6 +19,8 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!-- ISPConfig schema of the test tables (tests/Support/IspconfigSchema.php); CI also runs 3.3.2p1 -->
+        <env name="ISPCONFIG_SCHEMA" value="3.4.0"/>
         <!-- Core only: extensions checked out in extensions/ run their own suites (spec 058). -->
         <env name="API_EXTENSIONS_PATH" value="/nonexistent/ispconfig-rest-extensions"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>

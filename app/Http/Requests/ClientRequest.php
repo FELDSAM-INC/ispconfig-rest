@@ -175,7 +175,8 @@ abstract class ClientRequest extends FormRequest
             'xmpp_servers' => ['sometimes', 'nullable', 'string', 'regex:/^\d+(,\d+)*$/'],
             // Settings
             'language' => ['sometimes', 'string', 'size:2'],
-            'usertheme' => ['sometimes', 'string', 'max:32'],
+            // A theme folder name (ISPConfig 3.4 client_edit.php); 'default' is the 3.4 design, 'classic' the earlier one.
+            'usertheme' => ['sometimes', 'string', 'max:32', 'regex:/^[a-zA-Z0-9_-]{1,32}$/D'],
             'template_master' => ['sometimes', 'integer', 'min:0', $this->masterTemplateRule()],
             // String limit fields
             'limit_xmpp_auth_options' => ['sometimes', 'nullable', 'string', 'max:255'],
@@ -236,7 +237,6 @@ abstract class ClientRequest extends FormRequest
             'limit_ftp_user',
             'limit_shell_user',
             'limit_webdav_user',
-            'limit_aps',
             'limit_cron',
             'limit_cron_frequency',
             'limit_traffic_quota',

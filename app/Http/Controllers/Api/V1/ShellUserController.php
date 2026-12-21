@@ -82,6 +82,7 @@ class ShellUserController extends Controller
         $prefix = $this->config->sitesPrefix('shelluser_prefix', $payload);
         $fullUsername = $prefix.$payload['username'];
         $this->assertPrefixedLength($fullUsername);
+        $this->assertSystemUsername($fullUsername);
         $this->assertUniqueUsername($fullUsername);
 
         if (array_key_exists('password', $payload) && ($payload['password'] === null || $payload['password'] === '')) {
@@ -121,6 +122,7 @@ class ShellUserController extends Controller
             $this->assertPrefixedLength($fullUsername);
 
             if ($fullUsername !== $attributes['username']) {
+                $this->assertSystemUsername($fullUsername);
                 $this->assertUniqueUsername($fullUsername, (int) $shellUser->getKey());
             }
 
@@ -200,6 +202,21 @@ class ShellUserController extends Controller
         if (strlen($fullUsername) > 32) {
             throw ValidationException::withMessages([
                 'username' => 'The prefixed username must not exceed 32 characters.',
+            ]);
+        }
+    }
+
+    /**
+     * The prefixed name must not be the name of a website user (web<N>) or
+     * start with . or - (ISPConfig 3.4 shell_user_edit.php; its server skips
+     * such accounts: server/lib/classes/system.inc.php is_allowed_user). A
+     * stored name that is not changed is kept.
+     */
+    protected function assertSystemUsername(string $fullUsername): void
+    {
+        if (preg_match('/^(web\d+$|[\.\-])/D', $fullUsername) === 1) {
+            throw ValidationException::withMessages([
+                'username' => 'This username is not allowed.',
             ]);
         }
     }

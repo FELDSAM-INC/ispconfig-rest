@@ -5,6 +5,42 @@ the HTTP API remains under `/api/v1`.
 
 ## [Unreleased]
 
+### Added
+
+- ISPConfig 3.4 support. The API works with ISPConfig 3.3 and 3.4 databases, also while the servers of an installation
+  are updated one after the other.
+
+### Changed
+
+- Clients and client templates: `limit_aps` is gone. ISPConfig 3.4 removed the APS installer with the column, so a
+  client or template write that sent it failed there. A sent value is ignored on both releases, and reads no longer
+  return it.
+- Usage statistics: ISPConfig 3.4 collects website disk usage and mailbox storage once a day (23:45 and 23:50) and
+  database sizes every hour. For servers on 3.4 (`server.dbversion` 109 or higher), `freshness` reports these
+  intervals, and values stay known for 26 hours (disk, mailbox storage) and 2 hours (databases) instead of 30 and
+  60 minutes. Before, these figures were `null` most of the day on 3.4. The interval fields describe the slowest
+  server of the account's resources; configure them in `config/api.php` (`usage.ispconfig_3_4`).
+- Server status: `memory_usage` comes from the newer of the `mem_usage` and `sys_usage` collectors. ISPConfig 3.4
+  writes `mem_usage` only once a day.
+- Mailbox passwords are hashed from their UTF-8 bytes, as ISPConfig 3.3.3 and 3.4 do (#7066). The ISO-8859-1
+  conversion of earlier releases made Dovecot refuse passwords with characters such as umlauts; set such passwords
+  again.
+- New mailboxes take only the address characters ISPConfig 3.4 allows: letters, digits, `.`, `_`, `+` and `-` in the
+  local part, starting and ending with a letter or digit. ISPConfig 3.4's mail plugins skip other addresses.
+- Shell users: names of website users (`web` and a number) and names starting with `.` or `-` are refused (after the
+  prefix). ISPConfig 3.4's server skips such accounts.
+- Clients: `usertheme` must be a theme folder name (`default` is the 3.4 design, `classic` the previous one), and new
+  clients get `created_at`, as in ISPConfig 3.4.
+- Backups: queued backup actions record the acting user in `sys_remoteaction.sys_userid` on ISPConfig 3.4, so they
+  appear in the panel's job notifications of that user.
+- Let's Encrypt status: `excluded_domains` also lists wildcard names, which ISPConfig 3.4 leaves out of the
+  certificate because the HTTP challenge cannot cover them.
+
+### Upgrade notes
+
+- `ispconfig-rest update --tag v1.7.0`. No migrations; the installer and the manager are unchanged.
+- Update the API before ISPConfig. For the order of the ISPConfig update, see the README of ispconfig-ansible.
+
 ## [1.6.0] - 2026-12-15
 
 ### Added

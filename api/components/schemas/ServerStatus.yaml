@@ -60,10 +60,10 @@ properties:
     format: float
     nullable: true
     description: |
-      Memory usage percentage (0-100). Derived field: computed from the newest
-      `mem_usage` monitor blob (a `/proc/meminfo` map with values in bytes) as
-      `(MemTotal - MemAvailable) / MemTotal * 100`. Null when no `mem_usage`
-      data exists.
+      Memory usage percentage (0-100), `(MemTotal - MemAvailable) / MemTotal * 100`, from the newer of two
+      monitor blobs: `mem_usage` (a `/proc/meminfo` map with values in bytes) and the last value of the `mem`
+      series of `sys_usage`. ISPConfig 3.4 writes `mem_usage` once a day and `sys_usage` every 5 minutes.
+      Null when neither exists.
     example: 67.3
   disk_usage:
     type: array

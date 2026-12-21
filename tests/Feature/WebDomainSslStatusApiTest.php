@@ -488,6 +488,20 @@ class WebDomainSslStatusApiTest extends TestCase
             ->assertJsonPath('excluded_domains', ["www.{$domain}"]);
     }
 
+    public function test_issued_certificate_lists_wildcard_names_left_out_by_ispconfig_3_4(): void
+    {
+        $site = $this->site(['ssl' => 'y', 'ssl_letsencrypt' => 'y']);
+        $domain = (string) DB::table('web_domain')->where('domain_id', $site)->value('domain');
+        $entry = $this->enableEntry($site);
+        $this->processedUpTo($entry);
+        // letsencrypt.inc.php:429 of ISPConfig 3.4
+        $this->log("Wildcard domain *.{$domain} is not supported by the let's encrypt http challenge, so excluding it from let's encrypt request.", ['datalog_id' => $entry]);
+
+        $this->sslStatus($site)->assertOk()
+            ->assertJsonPath('state', 'issued')
+            ->assertJsonPath('excluded_domains', ["*.{$domain}"]);
+    }
+
     public function test_later_failure_of_an_issued_certificate_uses_rows_after_the_request(): void
     {
         [$site, $domain] = $this->failedRequest();

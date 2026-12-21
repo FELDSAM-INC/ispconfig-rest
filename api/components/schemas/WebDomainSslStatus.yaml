@@ -90,7 +90,9 @@ properties:
         example: [shop.example.com]
   excluded_domains:
     type: array
-    description: Domains the server left out of an issued certificate because they did not point to it.
+    description: |
+      Domains the server left out of an issued certificate because they did not point to it, and on ISPConfig 3.4
+      wildcard names (`*.example.com`), which the HTTP challenge cannot cover.
     items:
       type: string
     example: []

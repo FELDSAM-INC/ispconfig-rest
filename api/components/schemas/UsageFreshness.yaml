@@ -3,9 +3,11 @@ description: |
   How one collector-backed usage figure is produced and how current it is (spec 043).
 
   Disk, mailbox storage and database sizes are not measured on request: ISPConfig's server collectors write
-  them on a schedule and this API reads the newest values. The two interval fields describe the installation
-  and are always present, even when nothing has been collected yet; the two timestamps describe the last
-  measurement and are `null` together when none exists.
+  them on a schedule and this API reads the newest values. The two interval fields are always present, even
+  when nothing has been collected yet: they describe the slowest of the servers that hold the account's
+  resources (the installation when there are none), since ISPConfig 3.4 collects less often than 3.3 and
+  servers are updated one after the other. The two timestamps describe the last measurement and are `null`
+  together when none exists.
 additionalProperties: false
 required:
   - interval_seconds
@@ -16,15 +18,17 @@ properties:
   interval_seconds:
     type: integer
     description: |
-      How often the collector runs, in seconds — 300 for disk and database sizes, 900 for mailbox storage by
-      default. Taken from the schedule compiled into ISPConfig's cron classes and configurable, so an
-      installation that changed it can report the truth.
+      How often the collector runs, in seconds. ISPConfig 3.3: 300 for disk and database sizes, 900 for
+      mailbox storage. ISPConfig 3.4 (`server.dbversion` 109 or higher): 86400 for disk and mailbox storage
+      (daily at 23:45 and 23:50), 3600 for database sizes. Taken from the schedules compiled into ISPConfig's
+      cron classes and configurable, so an installation that changed them can report the truth.
     example: 300
   stale_after_seconds:
     type: integer
     description: |
       The age at which this API stops trusting the data: beyond it the metric's `used_bytes` and `measured_at`
-      are reported as `null`. Defaults are 1800 for disk and database sizes and 3600 for mailbox storage.
+      are reported as `null`. Defaults on ISPConfig 3.3 are 1800 for disk and database sizes and 3600 for
+      mailbox storage; on ISPConfig 3.4, 93600 for disk and mailbox storage and 7200 for database sizes.
     example: 1800
   measured_at:
     type: string

@@ -115,6 +115,15 @@ class ClientTemplateApiTest extends ClientApiTestCase
             ->assertJsonPath('template_type', 'm');
     }
 
+    public function test_create_ignores_the_removed_aps_limit(): void
+    {
+        // ISPConfig 3.4 dropped client_template.limit_aps (upd_0109.sql).
+        $this->postJson('/api/v1/clients/templates', ['template_name' => 'Old caller', 'limit_aps' => 2], $this->authHeaders())
+            ->assertStatus(201)
+            ->assertJsonPath('template_name', 'Old caller')
+            ->assertJsonMissingPath('limit_aps');
+    }
+
     public function test_create_validation_failures_return_422_problem(): void
     {
         $cases = [

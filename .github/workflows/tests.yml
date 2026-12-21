@@ -86,9 +86,36 @@ jobs:
       - name: Run tests
         run: php artisan test
 
+  # The test tables follow the ISPConfig 3.4.0 schema (phpunit.xml); installations on 3.3 must keep working.
+  phpunit-ispconfig-33:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@accd6127cb78bee3e8082180cb391013d204ef9f
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_sqlite, openssl, tokenizer, xml, ctype, bcmath, fileinfo
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Run tests on the ISPConfig 3.3.2p1 schema
+        run: php artisan test
+        env:
+          ISPCONFIG_SCHEMA: 3.3.2p1
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [cli, phpunit, security, web-isolation]
+    needs: [cli, phpunit, phpunit-ispconfig-33, security, web-isolation]
     runs-on: ubuntu-latest
     permissions:
       contents: write
