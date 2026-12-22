@@ -98,6 +98,7 @@ properties:
       in-addr.arpa zones, the IPv6 loopback zone) and, without the domain module, in-addr.arpa, ip6.arpa
       and one label below them, or the name of a primary or secondary zone of another owner, a name
       below it or above it (ISPConfig 3.4 validate_zone_owner); a zone keeps the name it has.
+      No key can use a name on the domain blacklist or below it (see README).
     x-db-field: origin
     example: "example.com"
 

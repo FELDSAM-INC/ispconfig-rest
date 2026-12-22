@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\NotBlacklistedDomain;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Validator;
 
@@ -16,7 +17,7 @@ class StoreMailAliasDomainRequest extends MailAliasDomainRequest
     public function rules(): array
     {
         return [
-            'source' => ['required', 'string', 'max:255', 'regex:'.self::DOMAIN_REGEX],
+            'source' => ['required', 'string', 'max:255', 'regex:'.self::DOMAIN_REGEX, new NotBlacklistedDomain],
             'destination' => ['required', 'string', 'max:255', 'regex:'.self::DOMAIN_REGEX],
             'active' => ['sometimes', 'boolean'],
         ];

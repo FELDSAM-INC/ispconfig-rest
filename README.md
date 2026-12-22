@@ -246,6 +246,12 @@ It never uses the incoming Host header. If the vhost cannot be read or the resul
 For a reverse proxy or a custom public address, set `ISPCONFIG_PANEL_URL` in the API's `.env` and rebuild the config
 cache. This exposes only the login URL, without credentials or other ISPConfig configuration.
 
+Domain names on ISPConfig's domain blacklist (`/usr/local/ispconfig/security/domain.blacklist`, or the `.custom` file
+next to it) cannot be used for zones, mail domains, transports, websites or client domains, by any key (ISPConfig 3.4).
+ISPConfig 3.4 keeps that folder readable for root and its own group only. When the API cannot read the list, or on
+ISPConfig 3.3, which has none, the list that ISPConfig 3.4 ships applies. To use an own list, copy it to a file the
+API can read and set `API_DOMAIN_BLACKLIST` to its path.
+
 ## Conventions
 
 - **Lists**: `GET /api/v1/{module}/{resource}?limit=25&offset=0&sort=domain&order=asc` returns `{ "data": [...], "meta": { "total", "limit", "offset" } }`. Unknown query parameters are rejected with `400` — filters are never silently ignored.

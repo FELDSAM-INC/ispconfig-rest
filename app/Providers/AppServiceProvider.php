@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Services\AliasServicesService;
 use App\Services\DatalogService;
+use App\Support\DomainBlacklist;
 use App\Support\IspContext;
 use App\Support\ProblemTypeCollector;
 use Illuminate\Support\ServiceProvider;
@@ -20,6 +21,9 @@ class AppServiceProvider extends ServiceProvider
 
         // One acting ISPConfig identity per request (see App\Support\IspContext).
         $this->app->scoped(IspContext::class);
+
+        // The domain blacklist is read once per request.
+        $this->app->scoped(DomainBlacklist::class);
 
         // Scoped so per-request state (session id grouping, username cache)
         // stays request-local.

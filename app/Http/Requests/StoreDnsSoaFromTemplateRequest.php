@@ -7,6 +7,7 @@ use App\Http\Requests\Concerns\ResolvesAssignedServer;
 use App\Models\DnsTemplate;
 use App\Services\DnssecStatusService;
 use App\Services\DnsZoneWizardService;
+use App\Support\DomainBlacklist;
 use App\Support\DomainOwnership;
 use App\Support\IspContext;
 use App\Support\ProblemType;
@@ -166,8 +167,13 @@ class StoreDnsSoaFromTemplateRequest extends FormRequest
                     return;
                 }
 
-                // ISPConfig 3.4 dns_wizard: validate_zone_owner on the zone name.
-                if (app(DomainOwnership::class)->zoneOfOtherOwner(app(IspContext::class)->authScope(), (string) ($expanded['zone']['origin'] ?? ''))) {
+                // ISPConfig 3.4 dns_wizard: not_blacklisted and validate_zone_owner on the zone name.
+                $origin = (string) ($expanded['zone']['origin'] ?? '');
+                $entry = app(DomainBlacklist::class)->entryFor($origin);
+
+                if ($entry !== null) {
+                    $validator->errors()->add('domain', DomainBlacklist::message(rtrim($origin, '.'), $entry));
+                } elseif (app(DomainOwnership::class)->zoneOfOtherOwner(app(IspContext::class)->authScope(), $origin)) {
                     $validator->errors()->add('domain', DomainOwnership::ZONE_OF_OTHER_OWNER);
                 }
             },

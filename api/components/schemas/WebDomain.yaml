@@ -93,6 +93,7 @@ properties:
       - Labels of letters, digits, `_` and `-`, no empty label (ISPConfig 3.4)
       - Client and reseller keys: not the name of another owner's website or a name below it
         (without the domain module), not the host name of a server; a website keeps the name it has
+      - Not on the domain blacklist or below an entry of it, for every key (see README)
 
       Client keys (not resellers): cannot be changed on an existing website of type `vhost` (spec 020).
     example: "example.com"

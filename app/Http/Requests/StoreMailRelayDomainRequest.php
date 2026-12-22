@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\NotBlacklistedDomain;
+
 /**
  * POST /mail/relay-domains (api/modules/mail/relay-domains.yaml).
  * The (domain, server_id) unique key is surfaced as 409 in the controller;
@@ -21,6 +23,7 @@ class StoreMailRelayDomainRequest extends MailRelayDomainRequest
                 'string',
                 'max:255',
                 'regex:/^[a-zA-Z0-9][a-zA-Z0-9-]{0,61}[a-zA-Z0-9](?:\.[a-zA-Z]{2,})+$/',
+                new NotBlacklistedDomain,
             ],
             'access' => ['sometimes', 'string', 'max:255'],
             'active' => ['sometimes', 'boolean'],

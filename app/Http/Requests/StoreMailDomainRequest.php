@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ResolvesAssignedServer;
+use App\Rules\NotBlacklistedDomain;
 use Illuminate\Validation\Rule;
 
 /**
@@ -60,6 +61,7 @@ class StoreMailDomainRequest extends MailDomainRequest
                 // Application-level uniqueness, mirroring the legacy check
                 // (contract: unique across all mail domains).
                 Rule::unique('mail_domain', 'domain'),
+                new NotBlacklistedDomain,
             ],
             'dkim' => ['sometimes', 'boolean'],
             'dkim_private' => [

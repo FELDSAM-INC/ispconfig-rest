@@ -95,4 +95,20 @@ return [
 
     'extensions_path' => env('API_EXTENSIONS_PATH', base_path('extensions')),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Domain blacklist
+    |--------------------------------------------------------------------------
+    |
+    | ISPConfig's list of domain names nobody may use (3.4
+    | security/domain.blacklist; a .custom file next to it wins). When the API
+    | cannot read it (3.4 keeps the folder 0750 root:ispconfig) or it does not
+    | exist (3.3), the list ISPConfig 3.4 ships applies
+    | (App\Support\DomainBlacklist::DEFAULT_ENTRIES). Point this to a copy the
+    | API can read to use an own list.
+    |
+    */
+
+    'domain_blacklist' => env('API_DOMAIN_BLACKLIST', '/usr/local/ispconfig/security/domain.blacklist'),
+
 ];

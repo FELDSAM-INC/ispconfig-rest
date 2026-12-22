@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreClientDomainRequest;
 use App\Http\Requests\UpdateClientDomainRequest;
 use App\Models\ClientDomain;
+use App\Support\DomainBlacklist;
 use App\Support\DomainOwnership;
 use App\Support\IspContext;
 use Illuminate\Http\JsonResponse;
@@ -82,6 +83,7 @@ class ClientDomainController extends Controller
         $payload = $request->payload();
 
         $this->assertDomainAvailable($payload['domain']);
+        $this->assertNotBlacklisted($payload['domain']);
 
         // ISPConfig 3.4 domain_edit.php: below the admin, no name of another owner, above or below it.
         if (app(DomainOwnership::class)->nameOfOtherOwner(app(IspContext::class)->authScope(), $payload['domain'])) {
@@ -116,6 +118,10 @@ class ClientDomainController extends Controller
 
         if (array_key_exists('domain', $payload)) {
             $this->assertDomainAvailable($payload['domain'], (int) $clientDomain->getKey());
+
+            if ($payload['domain'] !== $clientDomain->getRawOriginal('domain')) {
+                $this->assertNotBlacklisted($payload['domain']);
+            }
             $clientDomain->fill(['domain' => $payload['domain']]);
         }
 
@@ -164,6 +170,16 @@ class ClientDomainController extends Controller
 
         if ($query->exists()) {
             throw new ConflictHttpException("The domain '{$domain}' is already registered.");
+        }
+    }
+
+    /** ISPConfig 3.4 not_blacklisted, for every key. */
+    protected function assertNotBlacklisted(string $domain): void
+    {
+        $entry = app(DomainBlacklist::class)->entryFor($domain);
+
+        if ($entry !== null) {
+            throw ValidationException::withMessages(['domain' => DomainBlacklist::message($domain, $entry)]);
         }
     }
 

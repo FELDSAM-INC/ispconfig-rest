@@ -29,6 +29,7 @@ properties:
     description: |
       Mail domain name (e.g., example.com)
       - Must be a valid domain name
+      - Not on the domain blacklist or below an entry of it, for every key (see README)
       - Must be unique across all mail domains (application-level check,
         mirroring the legacy UNIQUE validator; no database unique key exists)
       - Will be converted to lowercase on save

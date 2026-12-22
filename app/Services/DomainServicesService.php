@@ -15,6 +15,7 @@ use App\Models\DnsTemplate;
 use App\Models\MailDomain;
 use App\Models\WebChildDomain;
 use App\Models\WebDomain;
+use App\Support\DomainBlacklist;
 use App\Support\DomainOwnership;
 use App\Support\IspContext;
 use App\Support\ProblemType;
@@ -160,6 +161,10 @@ class DomainServicesService
 
     private function assertOwnership(string $name, int $group): void
     {
+        $entry = app(DomainBlacklist::class)->entryFor($name);
+        if ($entry !== null) {
+            throw ValidationException::withMessages(['domain' => DomainBlacklist::message($name, $entry)]);
+        }
         // A domain below a name of another customer (its domain, zone, website or mail domain) would take over
         // that customer's subdomain on our servers.
         if (app(DomainOwnership::class)->nameOfOtherOwner($this->context->authScope(), $name, false)) {

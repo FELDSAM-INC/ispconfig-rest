@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\MailForwarding;
+use App\Rules\NotBlacklistedDomain;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -20,7 +21,7 @@ class StoreMailForwardingRequest extends MailForwardingRequest
     {
         return [
             'type' => ['required', 'string', Rule::in(MailForwarding::FORWARD_TYPES)],
-            'source' => ['required', 'string', 'max:255', $this->sourceFormatRule(), $this->noActiveMailboxRule()],
+            'source' => ['required', 'string', 'max:255', $this->sourceFormatRule(), $this->noActiveMailboxRule(), new NotBlacklistedDomain],
             'destination' => [
                 'required',
                 'string',

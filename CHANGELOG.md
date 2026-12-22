@@ -55,6 +55,12 @@ the HTTP API remains under `/api/v1`.
   and DKIM data cannot end with a backslash that escapes the closing quote. Zones take no networks in `also_notify` and
   only network addresses (no host bits) in `xfer`: BIND refused such a configuration and stopped loading the zones of
   the whole server (ISPConfig 3.4 `validate_ip`, `validate_no_line_break`, `validate_txt_data`).
+- Domain blacklist (ISPConfig 3.4): no key can use a name on the list or below it for a DNS zone, secondary zone,
+  zone from a template, mail domain, alias domain, forward, relay domain, transport, website, alias or subdomain, client
+  domain or domain service. Before, a client key could create the mail domain `gmail.com`, and the mail server then
+  delivered other customers' mail for gmail.com into it. The API reads ISPConfig's `security/domain.blacklist` (or
+  `.custom`) when it can; ISPConfig 3.4 keeps the folder unreadable for the API, and ISPConfig 3.3 has no list, so then
+  the list ISPConfig 3.4 ships applies. `API_DOMAIN_BLACKLIST` points to an own copy. Records keep the names they have.
 
 ### Upgrade notes
 
@@ -62,6 +68,9 @@ the HTTP API remains under `/api/v1`.
   `SELECT t.domain, t.transport, t.sys_groupid FROM mail_transport t WHERE t.sys_groupid <> 1` and
   `SELECT a.source, a.access, a.type, a.sys_groupid FROM mail_access a WHERE a.sys_groupid <> 1`. A client can no
   longer change such a row while it fails the new checks.
+- To use an own domain blacklist (ISPConfig's `security/domain.blacklist.custom`), copy it to a file the API user can
+  read, set `API_DOMAIN_BLACKLIST=<path>` in `/opt/ispconfig-rest/.env` and rebuild the config cache. Without it, the
+  list ISPConfig 3.4 ships applies.
 
 ## [1.7.0] - 2026-12-21
 

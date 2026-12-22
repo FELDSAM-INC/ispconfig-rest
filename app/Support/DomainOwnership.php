@@ -175,9 +175,9 @@ class DomainOwnership
     }
 
     /**
-     * The checks ISPConfig 3.4 makes on a new or changed website, alias or subdomain name of a client or reseller:
-     * not the name of another owner's website or below it, not a server's host name. A record keeps the name it
-     * has. Throws a 422 on $field.
+     * The checks ISPConfig 3.4 makes on a new or changed website, alias or subdomain name: the name format and the
+     * domain blacklist for every key, and for a client or reseller not the name of another owner's website or below
+     * it, not a server's host name. A record keeps the name it has. Throws a 422 on $field.
      */
     public function assertWebsiteName(AuthScope $scope, string $domain, ?string $stored = null, string $field = 'domain'): void
     {
@@ -187,6 +187,12 @@ class DomainOwnership
 
         if (preg_match(self::WEBSITE_NAME, $domain) !== 1) {
             throw ValidationException::withMessages([$field => 'The domain must be a valid domain name.']);
+        }
+
+        $entry = app(DomainBlacklist::class)->entryFor($domain);
+
+        if ($entry !== null) {
+            throw ValidationException::withMessages([$field => DomainBlacklist::message($domain, $entry)]);
         }
 
         if ($this->websiteOfOtherOwner($scope, $domain)) {

@@ -87,7 +87,11 @@ class MailRoutingOwnershipTest extends TestCase
 
         // A reseller routes the domains of its clients; the admin any domain.
         $this->transport(['domain' => 'old.azone.test', 'transport' => 'smtp:relay.example.net'], 'reseller')->assertStatus(201);
-        $this->transport(['domain' => 'gmail.com', 'transport' => 'smtp:[192.0.2.66]'], 'admin')->assertStatus(201);
+        $this->transport(['domain' => 'example.net', 'transport' => 'smtp:[192.0.2.66]'], 'admin')->assertStatus(201);
+        // No key routes a domain of the domain blacklist (ISPConfig 3.4).
+        $this->transport(['domain' => 'gmail.com', 'transport' => 'smtp:[192.0.2.66]'], 'admin')
+            ->assertStatus(422)
+            ->assertJsonPath('errors.domain.0', 'The domain gmail.com is on the domain blacklist (entry gmail.com in security/domain.blacklist).');
     }
 
     public function test_client_transports_use_the_formats_of_the_panel(): void

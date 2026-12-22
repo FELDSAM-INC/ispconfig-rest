@@ -34,6 +34,7 @@ properties:
       - Lowercased and IDN-encoded on save; cannot be changed after creation
       - Client and reseller keys: one of their domains (mail domain, website, DNS zone, client domain)
         or a name below it, also when the transport is updated (ISPConfig 3.4)
+      - Not on the domain blacklist or below an entry of it, for every key (see README)
     example: example.com
     x-db-field: domain
     pattern: '^[a-zA-Z0-9][a-zA-Z0-9-]{0,61}[a-zA-Z0-9](?:\.[a-zA-Z]{2,})+$'

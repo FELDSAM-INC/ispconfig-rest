@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\DnsSoa;
 use App\Services\DnssecStatusService;
+use App\Support\DomainBlacklist;
 use App\Support\DomainOwnership;
 use App\Support\IspContext;
 use App\Support\ProblemType;
@@ -160,7 +161,12 @@ abstract class DnsSoaRequest extends FormRequest
                     return;
                 }
 
-                if (app(DomainOwnership::class)->zoneOfOtherOwner(app(IspContext::class)->authScope(), $origin)) {
+                // ISPConfig 3.4 not_blacklisted, for every key.
+                $entry = app(DomainBlacklist::class)->entryFor($origin);
+
+                if ($entry !== null) {
+                    $validator->errors()->add('origin', DomainBlacklist::message(rtrim($origin, '.'), $entry));
+                } elseif (app(DomainOwnership::class)->zoneOfOtherOwner(app(IspContext::class)->authScope(), $origin)) {
                     $validator->errors()->add('origin', DomainOwnership::ZONE_OF_OTHER_OWNER);
                 }
             },
