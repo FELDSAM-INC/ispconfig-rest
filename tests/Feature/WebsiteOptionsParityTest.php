@@ -106,7 +106,7 @@ class WebsiteOptionsParityTest extends TestCase
         $client = $this->tenantHeaders('clientA');
         $child = ['type' => 'vhostsubdomain', 'parent_domain_id' => $site];
 
-        foreach (['ssl', 'Log/old', '/backup', 'private/..', '.'] as $n => $folder) {
+        foreach (['ssl', 'Log/old', '/backup', 'private/..', '.', 'private', 'tmp/sessions', 'webdav'] as $n => $folder) {
             $this->postJson('/api/v1/sites/web-domains', $child + ['domain' => "s{$n}.site.test", 'web_folder' => $folder], $client)
                 ->assertStatus(422)->assertJsonValidationErrors('web_folder');
         }

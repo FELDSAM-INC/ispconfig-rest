@@ -147,8 +147,8 @@ properties:
       (ISPConfig 3.4 regex `@^((?!(.*\.\.)|(.*\./)|(.*//)|(\.$))[\w\.\-][\w/_\.\-]{0,100})?$@D`). It is
       stored in lower case without a slash at either end, and its first folder is none of the website's own
       folders (`backup`, `bin`, `cgi-bin`, `dev`, `etc`, `home`, `lib`, `lib32`, `lib64`, `log`, `opt`, `ssl`,
-      `usr`, `var`, `proc`, `net`, `sys`, `srv`, `sbin`, `run`), which would publish the website's keys, logs,
-      backups or jail. Preserved server-side on update.
+      `usr`, `var`, `proc`, `net`, `sys`, `srv`, `sbin`, `run`, and also `private`, `tmp` and `webdav`), which
+      would publish the website's keys, logs, backups, PHP sessions or jail. Preserved server-side on update.
     example: "blog"
 
   hd_quota:

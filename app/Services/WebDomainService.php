@@ -277,6 +277,12 @@ class WebDomainService
 
         if ($domain->isDirty('domain')) {
             app(DomainOwnership::class)->assertWebsiteName($this->context->authScope(), (string) $record['domain'], (string) $domain->getRawOriginal('domain'));
+
+            // The child domains renamed with the website are names of their own: the same checks as a direct write.
+            foreach ($this->childRenames((int) $domain->getKey(), (string) $domain->getRawOriginal('domain'), (string) $record['domain']) as $child) {
+                app(DomainOwnership::class)->assertWebsiteName($this->context->authScope(), $child['to']);
+                $this->assertUniqueVhost((int) $child['server_id'], $child['ip_address'], $child['to'], (int) $child['domain_id']);
+            }
         }
 
         // Unique key check when domain/ip changed (contract: 409).
@@ -411,13 +417,10 @@ class WebDomainService
         $oldName = (string) ($old['domain'] ?? '');
 
         if ($name !== '' && $oldName !== '' && $name !== $oldName) {
-            $this->renameWebTraffic($oldName, $name);
-            $children = DB::table('web_domain')->whereIn('type', ['subdomain', 'vhostsubdomain', 'vhostalias'])
-                ->where('parent_domain_id', $id)->where('domain', 'like', '%.'.$oldName)->get(['domain_id', 'domain']);
-            foreach ($children as $child) {
-                $renamed = substr((string) $child->domain, 0, -strlen($oldName)).$name;
-                $this->datalog->updateRecord('web_domain', 'domain_id', (int) $child->domain_id, ['domain' => $renamed]);
-                $this->renameWebTraffic((string) $child->domain, $renamed);
+            $this->renameWebTraffic($oldName, $name, $id);
+            foreach ($this->childRenames($id, $oldName, $name) as $child) {
+                $this->datalog->updateRecord('web_domain', 'domain_id', $child['domain_id'], ['domain' => $child['to']]);
+                $this->renameWebTraffic($child['from'], $child['to'], $child['domain_id']);
             }
         }
 
@@ -468,10 +471,35 @@ class WebDomainService
         }
     }
 
-    /** The traffic statistics of a renamed website go to its new name (ISPConfig 3.4 tools_sites::rename_web_traffic). */
-    private function renameWebTraffic(string $old, string $new): void
+    /**
+     * The subdomains, vhost subdomains and vhost aliases of a website below its old name, with their new names.
+     *
+     * @return list<array{domain_id: int, server_id: int, ip_address: ?string, from: string, to: string}>
+     */
+    private function childRenames(int $id, string $old, string $new): array
     {
-        if ($old === '' || $new === '' || $old === $new || ! Schema::hasTable('web_traffic')) {
+        if ($old === '' || $new === '' || $old === $new) {
+            return [];
+        }
+
+        return DB::table('web_domain')->whereIn('type', ['subdomain', 'vhostsubdomain', 'vhostalias'])
+            ->where('parent_domain_id', $id)->where('domain', 'like', '%.'.$old)->get(['domain_id', 'server_id', 'ip_address', 'domain'])
+            ->map(fn (object $child): array => [
+                'domain_id' => (int) $child->domain_id, 'server_id' => (int) $child->server_id,
+                'ip_address' => $child->ip_address === null ? null : (string) $child->ip_address,
+                'from' => (string) $child->domain, 'to' => substr((string) $child->domain, 0, -strlen($old)).$new,
+            ])->values()->all();
+    }
+
+    /**
+     * The traffic statistics of a renamed website go to its new name (ISPConfig 3.4 tools_sites::rename_web_traffic).
+     * The statistics are kept by host name only, so they stay where they are while another website (on another
+     * server or address) has the old or the new name.
+     */
+    private function renameWebTraffic(string $old, string $new, int $id): void
+    {
+        if ($old === '' || $new === '' || $old === $new || ! Schema::hasTable('web_traffic')
+            || DB::table('web_domain')->whereIn('domain', [$old, $new])->where('domain_id', '!=', $id)->exists()) {
             return;
         }
         DB::table('web_traffic')->where('hostname', $new)->delete();
@@ -696,8 +724,10 @@ class WebDomainService
             $this->datalog->deleteRecord('web_folder', 'web_folder_id', $folderId);
         }
 
+        // The statistics are kept by host name only: they stay while another website has the name.
         $name = (string) DB::table('web_domain')->where('domain_id', $id)->value('domain');
-        if ($name !== '' && Schema::hasTable('web_traffic')) {
+        if ($name !== '' && Schema::hasTable('web_traffic')
+            && ! DB::table('web_domain')->where('domain', $name)->where('domain_id', '!=', $id)->exists()) {
             DB::table('web_traffic')->where('hostname', $name)->delete();
         }
     }

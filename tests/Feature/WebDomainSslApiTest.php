@@ -116,6 +116,15 @@ class WebDomainSslApiTest extends SitesApiTestCase
             ->assertStatus(422)
             ->assertJsonStructure(['errors' => ['ssl_key']]);
 
+        // A bundle above 64 KB is refused by its size, also one of valid certificates; one of many unterminated
+        // blocks below it is refused without a backtracking scan.
+        $this->postJson("/api/v1/sites/web-domains/{$id}/ssl", [
+            'ssl_cert' => $pair['cert'], 'ssl_key' => $pair['key'], 'ssl_bundle' => str_repeat($pair['cert'], (int) ceil(65536 / strlen($pair['cert']))),
+        ], $this->authHeaders())->assertStatus(422)->assertJsonStructure(['errors' => ['ssl_bundle']]);
+        $this->postJson("/api/v1/sites/web-domains/{$id}/ssl", [
+            'ssl_cert' => $pair['cert'], 'ssl_key' => $pair['key'], 'ssl_bundle' => str_repeat("-----BEGIN CERTIFICATE-----\n", 2300),
+        ], $this->authHeaders())->assertStatus(422)->assertJsonStructure(['errors' => ['ssl_bundle']]);
+
         // ISPConfig 3.4: a bundle holds readable certificates only.
         foreach (['not a certificate', "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----", $pair['cert']."\n-----BEGIN CERTIFICATE-----\nbroken\n-----END CERTIFICATE-----"] as $bundle) {
             $this->postJson("/api/v1/sites/web-domains/{$id}/ssl", [

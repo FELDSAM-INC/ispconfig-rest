@@ -72,9 +72,9 @@ class WebDomainSslController extends Controller
         $this->assertCertificateOperation('store');
 
         $data = $request->validate([
-            'ssl_cert' => ['required', 'string'],
-            'ssl_key' => ['required', 'string'],
-            'ssl_bundle' => ['sometimes', 'nullable', 'string'],
+            'ssl_cert' => ['required', 'string', 'max:65535'],
+            'ssl_key' => ['required', 'string', 'max:65535'],
+            'ssl_bundle' => ['sometimes', 'nullable', 'string', 'max:65535'],
         ]);
 
         // The openssl_* calls emit PHP warnings on malformed input —
@@ -102,8 +102,9 @@ class WebDomainSslController extends Controller
         // ISPConfig 3.4: a bundle holds readable certificates only; the web server refuses to load an unreadable one.
         $bundle = trim((string) ($data['ssl_bundle'] ?? ''));
         if ($bundle !== '') {
-            $readable = preg_match_all('/-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/s', $bundle, $matches) > 0;
-            foreach ($matches[0] as $pem) {
+            $pems = self::certificateBlocks($bundle);
+            $readable = $pems !== [];
+            foreach ($pems as $pem) {
                 $readable = $readable && @openssl_x509_read($pem) !== false;
             }
             if (! $readable) {
@@ -173,5 +174,29 @@ class WebDomainSslController extends Controller
     protected function assertCertificateOperation(string $operation): void
     {
         $this->permissions->assertCertificateOperation(app(IspContext::class)->authScope(), $operation);
+    }
+
+    /**
+     * The certificate blocks of a PEM bundle, found in one pass (no backtracking regex over the caller's text).
+     *
+     * @return list<string>
+     */
+    private static function certificateBlocks(string $bundle): array
+    {
+        $begin = '-----BEGIN CERTIFICATE-----';
+        $end = '-----END CERTIFICATE-----';
+        $blocks = [];
+        $offset = 0;
+
+        while (($start = strpos($bundle, $begin, $offset)) !== false) {
+            $stop = strpos($bundle, $end, $start + strlen($begin));
+            if ($stop === false) {
+                break;
+            }
+            $blocks[] = substr($bundle, $start, $stop + strlen($end) - $start);
+            $offset = $stop + strlen($end);
+        }
+
+        return $blocks;
     }
 }

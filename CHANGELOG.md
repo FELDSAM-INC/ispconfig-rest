@@ -86,7 +86,7 @@ the HTTP API remains under `/api/v1`.
   - a mail domain: the filters of its mailboxes and its mailing lists; aliases of other owners that point to the
     domain are kept, as in the panel (before, an admin delete removed them);
   - a website or child domain: the protected folders of the child domains with their users, and the traffic
-    statistics of the site and its child domains.
+    statistics of the site and its child domains, unless another website has the name.
 - Mail values that the server writes into scripts and maps follow ISPConfig 3.4:
   - the autoresponder subject loses line breaks and the subject and text lose HTML tags, as the panel's save filters
     do (before, a line break added lines to the mailbox's Sieve or maildrop script);
@@ -108,10 +108,11 @@ the HTTP API remains under `/api/v1`.
   - SSL domain: a host name, for client and reseller keys a name of the website, its alias domains or subdomains;
     SSL country: two capital letters;
   - the folder of a vhost subdomain or alias is stored in lower case without slashes at the ends and is none of the
-    website's own folders (`ssl`, `log`, `backup`, `etc`, `dev` and the other jail folders), which it would publish
-    (ISPConfig `is_blacklisted_web_path`); the folder format is the one of 3.4;
+    website's own folders (`ssl`, `log`, `backup`, `etc`, `dev` and the other jail folders of ISPConfig
+    `is_blacklisted_web_path`, and also `private`, `tmp` with the PHP sessions and `webdav`), which it would publish;
+    the folder format is the one of 3.4;
   - an uploaded certificate bundle holds readable PEM certificates only, as the certificate and key already did: the
-    web server does not start with an unreadable bundle;
+    web server does not start with an unreadable bundle; certificate, key and bundle have at most 65535 characters;
   - `php_open_basedir` takes absolute paths without `..` segments, and no word of the jailkit sections and programs
     starts with `-`, which `jk_init` and `jk_cp` read as an option (resellers with the Options tab).
 - Databases (ISPConfig 3.4): after a prefix that ends in a digit, database and database user names do not start with
@@ -123,7 +124,9 @@ the HTTP API remains under `/api/v1`.
 ### Fixed
 
 - Website updates take along what ISPConfig 3.4 updates with them: a rename renames the subdomains, vhost subdomains
-  and vhost aliases below the old name, the SSL domain, the name in open_basedir and the traffic statistics; backup
+  and vhost aliases below the old name (each new name passes the checks of a direct write, so a rename cannot take the
+  website name of another customer), the SSL domain, the name in open_basedir and the traffic statistics (kept while
+  another website has the name); backup
   interval and copies go to the website's databases (also through `backup-settings`), a new address to its vhost
   children, a new PHP version writes the shell users and cron jobs with placeholders again (#7123); an empty
   AllowOverride or open_basedir gets the server's default.

@@ -207,7 +207,10 @@
       ### Follow-ups (ISPConfig 3.4)
       - A renamed website renames its subdomains, vhost subdomains and vhost
         aliases below the old name, its SSL domain and the name in its
-        open_basedir; the traffic statistics move to the new names.
+        open_basedir; the traffic statistics move to the new names unless
+        another website has the old or the new name. Each new child name
+        passes the checks of a direct write (blacklist, other owners, 409 for
+        the same name on the same server and address).
       - A changed backup interval or number of copies goes to the website's
         databases (also through `backup-settings`), a changed address to its
         vhost subdomains and aliases, a changed PHP version writes its active
@@ -414,6 +417,7 @@
 
       Certificate and key must be valid PEM and must match each other, and a
       bundle holds valid PEM certificates only (ISPConfig 3.4; 422 otherwise).
+      Certificate, key and bundle have at most 65535 characters each.
 
       Client and reseller keys whose plan does not include SSL (`limit_ssl`) receive 403 (spec 020).
     parameters:

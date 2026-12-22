@@ -125,6 +125,8 @@ class DeleteCascadeParityTest extends TestCase
             'server_id' => 1, 'web_folder_id' => $childFolder, 'username' => 'boss',
         ]), 'web_folder_user_id');
         $aliasFolder = (int) DB::table('web_folder')->insertGetId($this->ownedBy('clientA', ['server_id' => 1, 'parent_domain_id' => $alias, 'path' => 'x']), 'web_folder_id');
+        // a-alias.test is also a website on another server: its statistics stay.
+        DB::table('web_domain')->insert($this->ownedBy('clientB', ['server_id' => 2, 'domain' => 'a-alias.test', 'type' => 'vhost', 'parent_domain_id' => 0]));
         foreach (['a.test', 'shop.a.test', 'a-alias.test', 'b.test'] as $host) {
             DB::table('web_traffic')->insert(['hostname' => $host, 'traffic_date' => '2026-12-01', 'traffic_bytes' => 100]);
         }
@@ -132,7 +134,7 @@ class DeleteCascadeParityTest extends TestCase
         $this->deleteJson("/api/v1/sites/web-child-domains/{$alias}", [], $this->tenantHeaders('clientA'))->assertNoContent();
 
         $this->assertSame(["web_folder web_folder_id:{$aliasFolder}", "web_domain domain_id:{$alias}"], $this->deleted());
-        $this->assertSame(['a.test', 'b.test', 'shop.a.test'], DB::table('web_traffic')->orderBy('hostname')->pluck('hostname')->all());
+        $this->assertSame(['a-alias.test', 'a.test', 'b.test', 'shop.a.test'], DB::table('web_traffic')->orderBy('hostname')->pluck('hostname')->all());
 
         $this->deleteJson("/api/v1/sites/web-domains/{$site}", [], $this->tenantHeaders('clientA'))->assertNoContent();
 
@@ -140,6 +142,6 @@ class DeleteCascadeParityTest extends TestCase
         $this->assertContains("web_folder_user web_folder_user_id:{$childFolderUser}", $deleted);
         $this->assertContains("web_folder web_folder_id:{$childFolder}", $deleted);
         $this->assertLessThan(array_search("web_domain domain_id:{$child}", $deleted), array_search("web_folder web_folder_id:{$childFolder}", $deleted));
-        $this->assertSame(['b.test'], DB::table('web_traffic')->pluck('hostname')->all());
+        $this->assertSame(['a-alias.test', 'b.test'], DB::table('web_traffic')->orderBy('hostname')->pluck('hostname')->all());
     }
 }

@@ -137,4 +137,28 @@ class WebsiteUpdateFollowUpsTest extends TestCase
         $this->assertSame([$new, "client{$clientB}"], [($row = $this->logged('web_domain', "domain_id:{$child}"))['document_root'], $row['system_group']]);
         $this->assertStringStartsWith("{$new}/shop", $row['php_open_basedir']);
     }
+
+    public function test_the_renamed_child_domains_pass_the_checks_of_a_direct_write(): void
+    {
+        $this->child('shop.a.test', 'vhostsubdomain', ['web_folder' => 'shop']);
+        DB::table('web_domain')->insert($this->ownedBy('clientB', [
+            'server_id' => 1, 'ip_address' => '192.0.2.50', 'domain' => 'shop.b.test', 'type' => 'vhost', 'parent_domain_id' => 0, 'active' => 'y',
+        ]));
+        DB::table('web_traffic')->insert(['hostname' => 'shop.b.test', 'traffic_date' => '2026-12-01', 'traffic_bytes' => 7]);
+
+        // shop.b.test is a website of client B: the reseller of client A cannot take it through a rename.
+        $this->putJson("/api/v1/sites/web-domains/{$this->site}", ['domain' => 'b.test'], $this->tenantHeaders('reseller'))
+            ->assertStatus(422)->assertJsonValidationErrors('domain');
+        $this->assertSame(0, DB::table('sys_datalog')->count());
+
+        // The administrator may, on another address; client B's traffic statistics stay its own.
+        $this->putJson("/api/v1/sites/web-domains/{$this->site}", ['domain' => 'b.test'], $this->tenantHeaders('admin'))->assertOk();
+        $this->assertSame(7, (int) DB::table('web_traffic')->where('hostname', 'shop.b.test')->value('traffic_bytes'));
+
+        // The same name on the same server and address is refused like a direct write.
+        $other = $this->child('blog.b.test', 'subdomain');
+        DB::table('web_domain')->insert($this->ownedBy('clientA', ['server_id' => 1, 'ip_address' => '*', 'domain' => 'blog.c.test', 'type' => 'alias', 'parent_domain_id' => 0, 'active' => 'y']));
+        $this->putJson("/api/v1/sites/web-domains/{$this->site}", ['domain' => 'c.test'], $this->tenantHeaders('admin'))->assertStatus(409);
+        $this->assertSame('blog.b.test', DB::table('web_domain')->where('domain_id', $other)->value('domain'));
+    }
 }

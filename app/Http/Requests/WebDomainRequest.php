@@ -19,8 +19,11 @@ abstract class WebDomainRequest extends SitesRequest
 {
     use EnforcesBackupLimit;
 
-    /** Folders of a website that no vhost subdomain or alias serves (ISPConfig system::is_blacklisted_web_path). */
-    public const RESERVED_WEB_FOLDERS = ['backup', 'bin', 'cgi-bin', 'dev', 'etc', 'home', 'lib', 'lib32', 'lib64', 'log', 'opt', 'ssl', 'usr', 'var', 'proc', 'net', 'sys', 'srv', 'sbin', 'run'];
+    /**
+     * Folders of a website that no vhost subdomain or alias serves (ISPConfig system::is_blacklisted_web_path), and
+     * also the website's private, tmp (PHP sessions) and webdav folders, which ISPConfig does not list.
+     */
+    public const RESERVED_WEB_FOLDERS = ['backup', 'bin', 'cgi-bin', 'dev', 'etc', 'home', 'lib', 'lib32', 'lib64', 'log', 'opt', 'ssl', 'usr', 'var', 'proc', 'net', 'sys', 'srv', 'sbin', 'run', 'private', 'tmp', 'webdav'];
 
     protected function booleanFields(): array
     {
