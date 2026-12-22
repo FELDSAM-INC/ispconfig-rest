@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Http\Requests\Concerns\EnforcesBackupLimit;
 use App\Http\Requests\Concerns\ScopesReferences;
 use App\Models\WebDatabase;
+use App\Rules\RemoteHostList;
 use Illuminate\Validation\Rule;
 
 /**
@@ -68,7 +69,7 @@ class UpdateWebDatabaseRequest extends SitesRequest
                 $this->immutableRule(fn () => $this->currentValue('database_charset'), 'database charset'),
             ],
             'remote_access' => ['sometimes', 'boolean'],
-            'remote_ips' => ['sometimes', 'nullable', 'string'],
+            'remote_ips' => ['sometimes', 'nullable', 'string', new RemoteHostList],
             'backup_interval' => ['sometimes', Rule::in(['none', 'daily', 'weekly', 'monthly'])],
             'backup_copies' => ['sometimes', 'integer', 'min:1', 'max:30'],
             'active' => ['sometimes', 'boolean'],

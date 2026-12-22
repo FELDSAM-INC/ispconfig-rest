@@ -82,6 +82,12 @@ properties:
     description: |
       Database name (without prefix). Legacy regex `/^[a-zA-Z0-9_]{2,64}$/`.
       The full (prefixed) name must be unique per server and not blacklisted.
+      ISPConfig 3.4: the full name has at most 64 characters with each `_`
+      counting twice for MySQL (grants escape it), 63 for PostgreSQL; the
+      panel's own database and `mysql`, `information_schema`,
+      `performance_schema`, `sys`, `postgres`, `template0` and `template1`
+      are refused in any case; after a prefix that ends in a digit the name
+      does not start with one (`c1` + `2wp` would be client 12's `wp`).
       Immutable after creation.
     example: "mydb"
 
@@ -146,8 +152,10 @@ properties:
     description: |
       Comma-separated list of IPs/hostnames allowed to connect when remote
       access is enabled (empty = any). The web server's IP is appended
-      automatically when web and database servers differ.
-    example: "203.0.113.10,%.example.com"
+      automatically when web and database servers differ. ISPConfig 3.4:
+      each entry is an IP address or a host name (no MySQL wildcards or
+      networks).
+    example: "203.0.113.10,db.example.com"
 
   backup_interval:
     type: string

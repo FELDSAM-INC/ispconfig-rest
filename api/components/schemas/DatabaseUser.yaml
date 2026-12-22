@@ -51,7 +51,8 @@ properties:
     description: |
       Database username (without prefix). Legacy regex
       `/^[a-zA-Z0-9_]{2,64}$/`. The prefixed name must not exceed 32
-      characters and must not be blacklisted.
+      characters and must not be blacklisted. ISPConfig 3.4: after a prefix
+      that ends in a digit the name does not start with one.
     example: "appuser"
 
   database_user_prefix:

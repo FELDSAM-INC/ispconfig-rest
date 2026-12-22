@@ -20,7 +20,7 @@ class DatabaseProvisioningService
 
         $prefix = $this->config->sitesPrefix('dbname_prefix', $payload);
         $fullName = $prefix.$payload['database_name'];
-        $this->assertValidDatabaseName($fullName, $prefix);
+        $this->assertValidDatabaseName($fullName, $prefix, (string) ($payload['type'] ?? 'mysql'), (string) $payload['database_name']);
         $this->assertUniquePerServer($fullName, $serverId);
         $this->assertPostgresUsersUnused($payload, $serverId);
 
@@ -76,25 +76,44 @@ class DatabaseProvisioningService
     }
 
     /**
-     * Legacy database_name_error_len + blacklist (the control panel's own
-     * database and `mysql`).
+     * The name rules of ISPConfig 3.4 database_edit.php: MySQL grants escape every `_`, and the escaped name has the
+     * 64 character limit (PostgreSQL: 63); the panel's own database and the system databases of MySQL and PostgreSQL
+     * are refused in any case; a prefix that ends in a digit takes no name that starts with one (tools_sites
+     * prefixJoinsDigits), so `c1` + `2wp` cannot take the name `c12wp` of client 12.
      */
-    public function assertValidDatabaseName(string $fullName, string $prefix): void
+    public function assertValidDatabaseName(string $fullName, string $prefix, string $type = 'mysql', ?string $name = null): void
     {
-        if (strlen($fullName) > 64) {
+        $length = strlen($fullName) + ($type === 'mysql' ? substr_count($fullName, '_') : 0);
+        $limit = $type === 'postgresql' ? 63 : 64;
+
+        if ($length > $limit) {
             throw ValidationException::withMessages([
-                'database_name' => "The database name '{$fullName}' (including the prefix '{$prefix}') must not exceed 64 characters.",
+                'database_name' => "The database name '{$fullName}' (including the prefix '{$prefix}') must not exceed {$limit} characters"
+                    .($type === 'mysql' ? ', each _ counting twice.' : '.'),
+            ]);
+        }
+
+        if ($name !== null && self::prefixJoinsDigits($prefix, $name)) {
+            throw ValidationException::withMessages([
+                'database_name' => "The database name cannot start with a digit after the prefix '{$prefix}', which ends in one.",
             ]);
         }
 
         $connection = (string) config('database.default');
-        $apiDbName = (string) config("database.connections.{$connection}.database", '');
+        $apiDbName = strtolower((string) config("database.connections.{$connection}.database", ''));
+        $reserved = array_filter([$apiDbName, 'mysql', 'information_schema', 'performance_schema', 'sys', 'postgres', 'template0', 'template1']);
 
-        if (in_array($fullName, array_filter([$apiDbName, 'mysql']), true)) {
+        if (in_array(strtolower($fullName), $reserved, true)) {
             throw ValidationException::withMessages([
                 'database_name' => 'This database name is not allowed.',
             ]);
         }
+    }
+
+    /** ISPConfig 3.4 tools_sites::prefixJoinsDigits: the prefix ends in a digit and the name starts with one. */
+    public static function prefixJoinsDigits(string $prefix, string $name): bool
+    {
+        return preg_match('/[0-9]$/', $prefix) === 1 && preg_match('/^[0-9]/', $name) === 1;
     }
 
     /**

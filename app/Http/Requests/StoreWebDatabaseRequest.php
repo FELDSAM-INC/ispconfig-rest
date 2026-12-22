@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Http\Requests\Concerns\EnforcesBackupLimit;
 use App\Http\Requests\Concerns\ResolvesAssignedServer;
 use App\Http\Requests\Concerns\ScopesReferences;
+use App\Rules\RemoteHostList;
 use Illuminate\Validation\Rule;
 
 /**
@@ -84,7 +85,7 @@ class StoreWebDatabaseRequest extends SitesRequest
             ],
             'database_charset' => ['sometimes', 'nullable', Rule::in(['', 'latin1', 'utf8', 'utf8mb4'])],
             'remote_access' => ['sometimes', 'boolean'],
-            'remote_ips' => ['sometimes', 'nullable', 'string'],
+            'remote_ips' => ['sometimes', 'nullable', 'string', new RemoteHostList],
             'backup_interval' => ['sometimes', Rule::in(['none', 'daily', 'weekly', 'monthly'])],
             'backup_copies' => ['sometimes', 'integer', 'min:1', 'max:30'],
             'active' => ['sometimes', 'boolean'],

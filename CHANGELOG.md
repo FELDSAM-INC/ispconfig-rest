@@ -101,6 +101,11 @@ the HTTP API remains under `/api/v1`.
     (ISPConfig `is_blacklisted_web_path`); the folder format is the one of 3.4;
   - `php_open_basedir` takes absolute paths without `..` segments, and no word of the jailkit sections and programs
     starts with `-`, which `jk_init` and `jk_cp` read as an option (resellers with the Options tab).
+- Databases (ISPConfig 3.4): after a prefix that ends in a digit, database and database user names do not start with
+  one (before, client 1 could take `c1` + `2wp`, the name of client 12's database `wp`); `information_schema`,
+  `performance_schema`, `sys`, `postgres`, `template0` and `template1` are refused like `mysql`, in any case; MySQL
+  names count each `_` twice (grants escape it), PostgreSQL names have at most 63 characters; remote hosts are IP
+  addresses or host names.
 
 ### Fixed
 

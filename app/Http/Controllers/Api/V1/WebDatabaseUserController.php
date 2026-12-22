@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreWebDatabaseUserRequest;
 use App\Http\Requests\UpdateWebDatabaseUserRequest;
 use App\Models\WebDatabaseUser;
+use App\Services\DatabaseProvisioningService;
 use App\Services\SitesConfigService;
 use App\Services\WebDatabaseUserUsageService;
 use App\Support\IspContext;
@@ -113,6 +114,7 @@ class WebDatabaseUserController extends Controller
         $fullUsername = $prefix.$payload['database_user'];
         $this->assertPrefixedLength($fullUsername, $prefix);
         $this->assertNotBlacklisted($fullUsername);
+        $this->assertPrefixKeepsDigits($prefix, $payload['database_user']);
 
         $user = new WebDatabaseUser;
         $user->forceFill([
@@ -147,6 +149,9 @@ class WebDatabaseUserController extends Controller
             $fullUsername = $prefix.$payload['database_user'];
             $this->assertPrefixedLength($fullUsername, $prefix);
             $this->assertNotBlacklisted($fullUsername);
+            if ($fullUsername !== (string) ($attributes['database_user'] ?? '')) {
+                $this->assertPrefixKeepsDigits($prefix, $payload['database_user']);
+            }
 
             $webDatabaseUser->forceFill(['database_user' => $fullUsername]);
         }
@@ -210,6 +215,19 @@ class WebDatabaseUserController extends Controller
         if (strlen($fullUsername) > 32) {
             throw ValidationException::withMessages([
                 'database_user' => "The database username '{$fullUsername}' (including the prefix '{$prefix}') must not exceed 32 characters.",
+            ]);
+        }
+    }
+
+    /**
+     * ISPConfig 3.4 database_user_edit.php: a prefix that ends in a digit takes no name that starts with one, so
+     * `c1` + `2admin` cannot take the user name `c12admin` of client 12.
+     */
+    protected function assertPrefixKeepsDigits(string $prefix, string $name): void
+    {
+        if (DatabaseProvisioningService::prefixJoinsDigits($prefix, $name)) {
+            throw ValidationException::withMessages([
+                'database_user' => "The database username cannot start with a digit after the prefix '{$prefix}', which ends in one.",
             ]);
         }
     }
