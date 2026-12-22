@@ -129,4 +129,48 @@ class WebsiteOptionsParityTest extends TestCase
             'php_open_basedir' => '/var/www/old/../web',
         ], $reseller)->assertOk();
     }
+
+    public function test_directives_on_the_directive_blacklist_are_the_administrators(): void
+    {
+        config(['api.directive_blacklist_dir' => '/nonexistent/security']);
+        $site = $this->vhost('reseller');
+        $reseller = $this->tenantHeaders('reseller');
+
+        foreach ([
+            ['apache_directives', "Header set X 1\nCustomLog /var/www/clients/client9/web9/web/index.php combined"],
+            ['apache_directives', 'Include /etc/passwd'],
+            ['apache_directives', "RewriteEngine on\nRewriteMap run prg:/tmp/x.sh"],
+            ['apache_directives', "  'LoadModule' x_module /tmp/x.so"],
+            ['apache_directives', "Header set X 1\n".'  ${SOME_VARIABLE} on'],
+            ['apache_directives', 'ErrorLog \\\n /tmp/x'],
+            ['nginx_directives', 'location /x { error_log /var/www/other/web/x.php; }'],
+            ['proxy_directives', 'access_log /tmp/x;'],
+        ] as [$field, $value]) {
+            $this->putJson("/api/v1/sites/web-domains/{$site}", [$field => $value], $reseller)
+                ->assertStatus(422)->assertJsonValidationErrors($field);
+        }
+        $this->putJson("/api/v1/sites/web-domains/{$site}", [
+            'apache_directives' => "Header set X-Frame-Options DENY\nRewriteEngine on", 'nginx_directives' => 'access_log off;',
+        ], $reseller)->assertOk();
+        $this->putJson("/api/v1/sites/web-domains/{$site}", ['apache_directives' => 'ErrorLog /var/log/site.log'], $this->tenantHeaders('admin'))->assertOk();
+    }
+
+    public function test_a_readable_directive_blacklist_replaces_the_built_in_one(): void
+    {
+        $dir = sys_get_temp_dir().'/ispconfig-rest-directives-'.uniqid();
+        mkdir($dir);
+        file_put_contents("{$dir}/apache_directives.blacklist", "/^\\s*Header\\b/mi\n");
+        config(['api.directive_blacklist_dir' => $dir]);
+        $site = $this->vhost('reseller');
+
+        try {
+            $this->putJson("/api/v1/sites/web-domains/{$site}", ['apache_directives' => 'Header set X 1'], $this->tenantHeaders('reseller'))
+                ->assertStatus(422)->assertJsonValidationErrors('apache_directives');
+            $this->app->forgetScopedInstances();
+            $this->putJson("/api/v1/sites/web-domains/{$site}", ['apache_directives' => 'CustomLog /tmp/x combined'], $this->tenantHeaders('reseller'))->assertOk();
+        } finally {
+            unlink("{$dir}/apache_directives.blacklist");
+            rmdir($dir);
+        }
+    }
 }

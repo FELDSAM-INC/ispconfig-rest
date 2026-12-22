@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\ProblemAuthorizationException;
 use App\Support\AuthScope;
+use App\Support\DirectiveBlacklist;
 use App\Support\ProblemType;
 use Illuminate\Support\Facades\DB;
 
@@ -482,6 +483,16 @@ class WebPermissionService
             if ($field === 'apache_directives') {
                 // line breaks as the server writes them; a line ending with a backslash continues on the next line
                 $value = (string) preg_replace('/\\\\\n/', '', str_replace(["\r\n", "\r"], "\n", $value));
+            }
+
+            // ISPConfig 3.4 _scan_directives: the directive blacklist of the web server (proxy directives are nginx's).
+            $blocked = app(DirectiveBlacklist::class)->blocked($field === 'apache_directives' ? 'apache' : 'nginx', $value);
+            if ($blocked !== null) {
+                $violations[$field] = $blocked === ''
+                    ? 'The directive blacklist cannot be used, so directives are refused.'
+                    : 'This directive is blocked by the directive blacklist: '.$blocked;
+
+                continue;
             }
 
             if (preg_match($pattern, $value, $match) === 1) {

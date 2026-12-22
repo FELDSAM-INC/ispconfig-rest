@@ -252,6 +252,11 @@ ISPConfig 3.4 keeps that folder readable for root and its own group only. When t
 ISPConfig 3.3, which has none, the list that ISPConfig 3.4 ships applies. To use an own list, copy it to a file the
 API can read and set `API_DOMAIN_BLACKLIST` to its path.
 
+Apache, nginx and proxy directives of client and reseller keys (resellers with the Options tab) pass ISPConfig's
+directive blacklists (`apache_directives.blacklist` and `nginx_directives.blacklist`, or their `.custom` files) in
+`API_DIRECTIVE_BLACKLIST_DIR` (default `/usr/local/ispconfig/security`). When the API cannot read them, the patterns
+ISPConfig 3.4 ships apply. Admin keys are exempt, as ISPConfig's remote API users are.
+
 ## Conventions
 
 - **Lists**: `GET /api/v1/{module}/{resource}?limit=25&offset=0&sort=domain&order=asc` returns `{ "data": [...], "meta": { "total", "limit", "offset" } }`. Unknown query parameters are rejected with `400` — filters are never silently ignored.

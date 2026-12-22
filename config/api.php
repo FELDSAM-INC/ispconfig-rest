@@ -111,4 +111,19 @@ return [
 
     'domain_blacklist' => env('API_DOMAIN_BLACKLIST', '/usr/local/ispconfig/security/domain.blacklist'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Directive blacklists
+    |--------------------------------------------------------------------------
+    |
+    | The folder of ISPConfig's apache_directives.blacklist and
+    | nginx_directives.blacklist (a .custom file next to them wins): directives
+    | no key below the administrator may set. When the API cannot read them,
+    | the patterns ISPConfig 3.4 ships apply
+    | (App\Support\DirectiveBlacklist::DEFAULT_PATTERNS).
+    |
+    */
+
+    'directive_blacklist_dir' => env('API_DIRECTIVE_BLACKLIST_DIR', '/usr/local/ispconfig/security'),
+
 ];

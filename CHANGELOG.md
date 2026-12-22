@@ -38,8 +38,15 @@ the HTTP API remains under `/api/v1`.
     directive names (no line breaks);
   - resellers who may use the Options tab cannot pass requests to a Unix socket, set `PHP_VALUE`/`PHP_ADMIN_VALUE` or
     `Define` variables in the Apache, nginx and proxy directives, set `AllowOverride Unrestricted`, or switch PHP-FPM
-    between socket and TCP. A stored value sent back unchanged is kept. The directive blacklist files of ISPConfig are
-    still not read; the API documentation said so wrongly.
+    between socket and TCP. A stored value sent back unchanged is kept;
+  - the directives of client and reseller keys pass ISPConfig's directive blacklist (3.4 `_scan_directives`; admin
+    keys are exempt like ISPConfig's remote API users): no `LoadModule`, `LoadFile`, `Include`, `CustomLog`,
+    `ErrorLog` and the other logs that Apache opens as root, `SuexecUserGroup`, `suPHP_*`, `FCGIWrapper`,
+    `RewriteMap`, lines starting with `${`, `<VirtualHost>`, `<Macro>` and `Use` for Apache; no `load_module`,
+    `include`, `error_log`, `access_log` (other than `off`) and temp paths for nginx and proxy directives. Before, a
+    reseller with the Options tab could write a log file anywhere as root. The API reads
+    `security/<server>_directives.blacklist` (or `.custom`) from `API_DIRECTIVE_BLACKLIST_DIR` when it can, otherwise
+    the patterns ISPConfig 3.4 ships apply.
 - Spam filter white- and blacklists: the address has no spaces, control characters, quotes or backslashes for every
   key (the server writes it into the Rspamd and Amavis configuration), and client and reseller keys name one of their
   spam filter users (`rid` 0 is admin-only), as in ISPConfig 3.4.
