@@ -316,7 +316,7 @@ class WebPermissionService
      * request (legacy onSubmit:986-996, FR-002). Empty for admin scopes.
      *
      * @param  array<string, mixed>  $record  raw attributes about to be written
-     * @param  array{is_create: bool, type: string, server_id: int, owner_client_id: int}  $context
+     * @param  array{is_create: bool, type: string, server_id: int, owner_client_id: int, current?: array<string, mixed>, php_sent?: bool, php_changed?: bool}  $context
      * @return array<string, mixed>
      */
     public function forcedAttributes(AuthScope $scope, array $record, array $context): array
@@ -327,11 +327,20 @@ class WebPermissionService
 
         $account = $this->forScope($scope);
         $forced = [];
+        // An update keeps the stored values of the settings the plan hides, also those an administrator set
+        // (ISPConfig web_vhost_domain_edit.php); a new website gets the plan's values.
+        $stored = $context['is_create'] ? null : ($context['current'] ?? []);
+        $keep = fn (string $field, mixed $value): mixed => $stored !== null && array_key_exists($field, $stored) ? $stored[$field] : $value;
 
         foreach (self::PLAN_FLAGS as $field => [, , $forcedValue]) {
             if (! $account['flags'][$field]) {
-                $forced[$field] = $forcedValue;
+                $forced[$field] = $keep($field, $forcedValue);
             }
+        }
+
+        // Let's Encrypt needs both SSL options of the plan to change.
+        if ($stored !== null && $account['flags']['ssl_letsencrypt'] && ! $account['flags']['ssl']) {
+            $forced['ssl_letsencrypt'] = $keep('ssl_letsencrypt', 'n');
         }
 
         if ($account['force_suexec']) {
@@ -339,11 +348,11 @@ class WebPermissionService
         }
 
         if (! $account['flags']['error_documents']) {
-            $forced['errordocs'] = 0;
+            $forced['errordocs'] = $keep('errordocs', 0);
         }
 
         if (! $account['flags']['directive_snippets']) {
-            $forced['directive_snippets_id'] = 0;
+            $forced['directive_snippets_id'] = $keep('directive_snippets_id', 0);
         }
 
         // PHP mode default on create (FR-003) and version (FR-005/FR-006).

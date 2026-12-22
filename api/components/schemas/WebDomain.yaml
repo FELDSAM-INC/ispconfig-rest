@@ -65,6 +65,10 @@ properties:
       IPv4 address the vhost binds to, or `*` to bind to all addresses.
       Subject to the server's SNI configuration: when SNI is disabled, only
       one SSL-enabled domain is allowed per IP address.
+      ISPConfig 3.4: `*` when the server allows the wildcard (`enable_ip_wildcard`), otherwise a virtual host
+      address of the website's server (`server_ip`); client and reseller keys only addresses shared by all
+      clients or assigned to the website's or the key's client. A vhost subdomain or alias also has its website's
+      address. A stored value sent back unchanged is kept.
 
       Client keys (not resellers): cannot be changed on an existing website of type `vhost` (spec 020).
     example: "192.168.1.1"
@@ -74,7 +78,8 @@ properties:
     maxLength: 255
     nullable: true
     description: |
-      IPv6 address the vhost binds to (empty for none)
+      IPv6 address the vhost binds to (empty for none). ISPConfig 3.4: a virtual host address of the website's
+      server, with the same rules as `ip_address`.
 
       Client keys (not resellers): cannot be changed on an existing website of type `vhost` (spec 020).
     example: "2001:db8::1"
@@ -139,8 +144,11 @@ properties:
     description: |
       Web folder below the parent domain's document root (only for
       `vhostsubdomain`/`vhostalias`). Must not contain `..`, `./` or `//`
-      (legacy regex `@^((?!(.*\.\.)|(.*\./)|(.*//))[^/][\w/_\.\-]{1,100})?$@`).
-      Preserved server-side on update.
+      (ISPConfig 3.4 regex `@^((?!(.*\.\.)|(.*\./)|(.*//)|(\.$))[\w\.\-][\w/_\.\-]{0,100})?$@D`). It is
+      stored in lower case without a slash at either end, and its first folder is none of the website's own
+      folders (`backup`, `bin`, `cgi-bin`, `dev`, `etc`, `home`, `lib`, `lib32`, `lib64`, `log`, `opt`, `ssl`,
+      `usr`, `var`, `proc`, `net`, `sys`, `srv`, `sbin`, `run`), which would publish the website's keys, logs,
+      backups or jail. Preserved server-side on update.
     example: "blog"
 
   hd_quota:
@@ -195,7 +203,7 @@ properties:
     description: |
       Enable CGI script execution
 
-      Client and reseller keys: requires `limit_cgi` in the account's plan; switched off on every save when not included (spec 020).
+      Client and reseller keys: requires `limit_cgi` in the account's plan; without it a new website gets it switched off and an update keeps the stored value, also one an administrator set (spec 020, ISPConfig 3.4).
     example: false
     x-db-format: "y/n"
 
@@ -205,7 +213,7 @@ properties:
     description: |
       Enable Server Side Includes
 
-      Client and reseller keys: requires `limit_ssi` in the account's plan; switched off on every save when not included (spec 020).
+      Client and reseller keys: requires `limit_ssi` in the account's plan; without it a new website gets it switched off and an update keeps the stored value, also one an administrator set (spec 020, ISPConfig 3.4).
     example: false
     x-db-format: "y/n"
 
@@ -226,7 +234,7 @@ properties:
     description: |
       Use ISPConfig's own error documents (1) or the server defaults (0)
 
-      Client and reseller keys: `1` requires `limit_hterror` in the account's plan; set to 0 on every save when not included (spec 020).
+      Client and reseller keys: `1` requires `limit_hterror` in the account's plan; without it a new website gets 0 and an update keeps the stored value (spec 020, ISPConfig 3.4).
     example: 1
 
   subdomain:
@@ -280,7 +288,7 @@ properties:
     description: |
       Enable Perl script execution
 
-      Client and reseller keys: requires `limit_perl` in the account's plan; switched off on every save when not included (spec 020).
+      Client and reseller keys: requires `limit_perl` in the account's plan; without it a new website gets it switched off and an update keeps the stored value, also one an administrator set (spec 020, ISPConfig 3.4).
     example: false
     x-db-format: "y/n"
 
@@ -290,7 +298,7 @@ properties:
     description: |
       Enable Ruby script execution
 
-      Client and reseller keys: requires `limit_ruby` in the account's plan; switched off on every save when not included (spec 020).
+      Client and reseller keys: requires `limit_ruby` in the account's plan; without it a new website gets it switched off and an update keeps the stored value, also one an administrator set (spec 020, ISPConfig 3.4).
     example: false
     x-db-format: "y/n"
 
@@ -300,7 +308,7 @@ properties:
     description: |
       Enable Python script execution
 
-      Client and reseller keys: requires `limit_python` in the account's plan; switched off on every save when not included (spec 020).
+      Client and reseller keys: requires `limit_python` in the account's plan; without it a new website gets it switched off and an update keeps the stored value, also one an administrator set (spec 020, ISPConfig 3.4).
     example: false
     x-db-format: "y/n"
 
@@ -323,9 +331,11 @@ properties:
     format: int64
     default: 0
     description: |
-      ID of the directive snippet applied to the vhost (0 = none)
+      ID of the directive snippet applied to the vhost (0 = none). ISPConfig 3.4, for every key: an active
+      snippet for the server's web server that customers may see (`customer_viewable`); a stored value sent back
+      unchanged is kept.
 
-      Client and reseller keys: a non-zero value requires `limit_directive_snippets` in the account's plan; set to 0 on every save when not included (spec 020).
+      Client and reseller keys: a non-zero value requires `limit_directive_snippets` in the account's plan; without it a new website gets 0 and an update keeps the stored value (ISPConfig 3.4).
     example: 0
 
   # Redirects
@@ -394,7 +404,7 @@ properties:
       Enable SSL for the vhost. When the server web config has SNI disabled,
       only one SSL-enabled domain is allowed per IP address.
 
-      Client and reseller keys: requires `limit_ssl` in the account's plan; switched off on every save when not included (spec 020).
+      Client and reseller keys: requires `limit_ssl` in the account's plan; without it a new website gets it switched off and an update keeps the stored value, also one an administrator set (spec 020, ISPConfig 3.4).
     example: true
     x-db-format: "y/n"
 
@@ -407,7 +417,7 @@ properties:
       two-step create (insert with both flags disabled, then a datalog
       update enabling them).
 
-      Client and reseller keys: requires `limit_ssl_letsencrypt` in the account's plan; switched off on every save when not included (spec 020).
+      Client and reseller keys: requires `limit_ssl_letsencrypt` in the account's plan; without it a new website gets it switched off and an update keeps the stored value, also one an administrator set (spec 020, ISPConfig 3.4).
     example: true
     x-db-format: "y/n"
 
@@ -463,7 +473,8 @@ properties:
     maxLength: 255
     nullable: true
     description: |
-      ISO 3166-1 alpha-2 country code for the SSL certificate subject (CSR)
+      ISO 3166-1 alpha-2 country code for the SSL certificate subject (CSR): two capital letters. A stored value
+      sent back unchanged is kept.
 
       Client and reseller keys: cannot be changed when the account's plan does not include SSL (spec 020).
     example: "DE"
@@ -473,7 +484,9 @@ properties:
     maxLength: 255
     nullable: true
     description: |
-      Common Name (domain) the SSL certificate is issued for
+      Common Name (domain) the SSL certificate is issued for. ISPConfig 3.4: a host name, optionally with `*.`;
+      client and reseller keys only a name of the website or its alias domains (also with `www.` or `*.`) or of
+      its subdomains. A stored value sent back unchanged is kept.
 
       Client and reseller keys: cannot be changed when the account's plan does not include SSL (spec 020).
     example: "example.com"
@@ -655,7 +668,8 @@ properties:
     description: |
       PHP open_basedir restriction (colon-separated paths). Default is
       generated on create from the server web config template
-      (`[website_path]`, `[website_domain]` placeholders).
+      (`[website_path]`, `[website_domain]` placeholders). ISPConfig 3.4: absolute paths separated by colons,
+      without `..` segments; a stored value sent back unchanged is kept.
 
       Administrator setting: client keys, and reseller keys unless resellers may use the Options tab (`reseller_can_use_options`), cannot change it (spec 020).
     example: "/var/www/clients/client1/web42/web:/tmp"
@@ -749,7 +763,7 @@ properties:
     type: string
     nullable: true
     description: |
-      Jailkit chroot application sections (space-separated, legacy regex `/^[a-zA-Z0-9\-\_\ ]*$/`)
+      Jailkit chroot application sections (space-separated, ISPConfig 3.4 regex `/^(?!-)(?!.*\s-)[a-zA-Z0-9\-\_\ ]*$/D`: no word starts with `-`, which jk_init would read as an option)
 
       Administrator setting: client keys, and reseller keys unless resellers may use the Options tab (`reseller_can_use_options`), cannot change it (spec 020).
     example: "basicshell editors"
@@ -758,7 +772,7 @@ properties:
     type: string
     nullable: true
     description: |
-      Additional programs available in the jail (space-separated paths, legacy regex `/^[a-zA-Z0-9\.\-\_\/\ ]*$/`)
+      Additional programs available in the jail (space-separated paths, ISPConfig 3.4 regex `/^(?!-)(?!.*\s-)[a-zA-Z0-9\.\-\_\/\ ]*$/D`: no word starts with `-`, which jk_cp would read as an option)
 
       Administrator setting: client keys, and reseller keys unless resellers may use the Options tab (`reseller_can_use_options`), cannot change it (spec 020).
     example: "/usr/bin/git"

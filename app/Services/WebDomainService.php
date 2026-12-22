@@ -123,6 +123,14 @@ class WebDomainService
             $record['sys_groupid'] = $this->resolveOwningClientGroup($clientId);
         }
 
+        // The requested addresses, not the '*' default above.
+        $this->assertWebsiteOptions(array_merge($record, [
+            'ip_address' => $payload['ip_address'] ?? '',
+            'ipv6_address' => $payload['ipv6_address'] ?? '',
+            'parent_ip_address' => $parent->ip_address ?? null,
+            'parent_ipv6_address' => $parent->ipv6_address ?? null,
+        ]), null);
+
         // Spec 020: values a client or reseller save always stores (legacy
         // onSubmit plan flags, default PHP mode/version). Admin scopes: none.
         $record = array_merge($record, $this->permissions->forcedAttributes($this->context->authScope(), $record, [
@@ -295,6 +303,7 @@ class WebDomainService
             $domain->setAttribute('hd_quota', 0);
         }
 
+        $this->assertWebsiteOptions($domain->getAttributes(), $domain->getRawOriginal());
         $this->runConfigDependentChecks($domain->getAttributes(), (int) $domain->getKey());
         $domain->setAttribute('server_php_id', $this->resolveServerPhpId($domain->getAttributes()));
 
@@ -306,6 +315,7 @@ class WebDomainService
             'server_id' => (int) ($attributes['server_id'] ?? 0),
             'owner_client_id' => (int) DB::table('sys_group')->where('groupid', (int) ($attributes['sys_groupid'] ?? 0))->value('client_id'),
             'php_changed' => $domain->isDirty('php'),
+            'current' => $domain->getRawOriginal(),
         ]);
 
         if ($forced !== []) {
@@ -530,6 +540,93 @@ class WebDomainService
     public function renewLetsEncrypt(WebDomain $domain): void
     {
         $domain->forceDatalog()->save();
+    }
+
+    /**
+     * The options of a website are those ISPConfig 3.4 offers (custom_datasource web_domain_ips and
+     * web_domain_directive_snippets, web_vhost_domain_edit.php ssl_domain_list); a stored value stays valid.
+     *
+     *  - IP addresses: IPv4 `*` when the server allows the wildcard, otherwise a virtual host address of the
+     *    website's server, below the administrator one shared by all clients or assigned to the website's or the
+     *    key's client; a vhost subdomain or alias also has its website's address. Before, any text reached the
+     *    VirtualHost line of the web server.
+     *  - Directive snippet: an active snippet for the server's web server that customers may see. Before, a key
+     *    could choose a snippet the administrator kept for itself.
+     *  - SSL domain (below the administrator): a name of the website, `www.` or `*.` before it, or a name of its
+     *    child domains.
+     *
+     * @param  array<string, mixed>  $record  the website as it will be stored (create: the requested addresses)
+     * @param  array<string, mixed>|null  $stored  the stored row on update
+     */
+    protected function assertWebsiteOptions(array $record, ?array $stored): void
+    {
+        $scope = $this->context->authScope();
+        $serverId = (int) ($record['server_id'] ?? 0);
+        $webConfig = $this->config->serverConfig($serverId, 'web');
+        $unchanged = fn (string $field, string $value): bool => $stored !== null && $value === (string) ($stored[$field] ?? '');
+        $errors = [];
+
+        foreach (['ip_address' => 'IPv4', 'ipv6_address' => 'IPv6'] as $field => $type) {
+            $value = trim((string) ($record[$field] ?? ''));
+            if ($value === '' || $unchanged($field, $value)
+                || ($value === '*' && $type === 'IPv4' && strtolower((string) ($webConfig['enable_ip_wildcard'] ?? 'y')) === 'y')) {
+                continue;
+            }
+
+            $parent = $record['parent_'.$field] ?? (in_array($record['type'] ?? '', ['vhostsubdomain', 'vhostalias'], true)
+                ? DB::table('web_domain')->where('domain_id', (int) ($record['parent_domain_id'] ?? 0))->value($field) : null);
+            $addresses = DB::table('server_ip')->where('server_id', $serverId)->where('ip_type', $type)->where('virtualhost', 'y')->where('ip_address', $value);
+            if (! $scope->isAdmin) {
+                $owner = (int) DB::table('sys_group')->where('groupid', (int) ($record['sys_groupid'] ?? 0))->value('client_id');
+                $addresses->whereIn('client_id', array_values(array_unique([0, $scope->clientId, $owner])));
+            }
+
+            if ($value !== (string) $parent && ! $addresses->exists()) {
+                $errors[$field] = "The address {$value} is not an address of the website's server that this account may use.";
+            }
+        }
+
+        $snippet = (int) ($record['directive_snippets_id'] ?? 0);
+        if ($snippet !== 0 && ! $unchanged('directive_snippets_id', (string) $snippet)
+            && ! DB::table('directive_snippets')->where('directive_snippets_id', $snippet)->where('customer_viewable', 'y')
+                ->where('active', 'y')->where('type', (string) ($webConfig['server_type'] ?? 'apache'))->exists()) {
+            $errors['directive_snippets_id'] = 'The directive snippet is not available for this website.';
+        }
+
+        $sslDomain = (string) ($record['ssl_domain'] ?? '');
+        if (! $scope->isAdmin && $sslDomain !== '' && ! $unchanged('ssl_domain', $sslDomain)
+            && ! in_array($sslDomain, $this->sslDomainNames($record, $stored), true)) {
+            $errors['ssl_domain'] = 'The SSL domain must be a name of the website.';
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages(array_map(fn (string $message): array => [$message], $errors));
+        }
+    }
+
+    /**
+     * The names a website's certificate can be issued for (ISPConfig ssl_domain_list): the website and its alias
+     * domains with `www.` and `*.` before them, its subdomains as they are.
+     *
+     * @param  array<string, mixed>  $record
+     * @param  array<string, mixed>|null  $stored
+     * @return list<string>
+     */
+    protected function sslDomainNames(array $record, ?array $stored): array
+    {
+        $rows = [(object) ['domain' => (string) ($record['domain'] ?? ''), 'type' => (string) ($record['type'] ?? 'vhost')]];
+        if ($stored !== null && isset($stored['domain_id'])) {
+            $rows = array_merge($rows, DB::table('web_domain')->where('parent_domain_id', (int) $stored['domain_id'])->get(['domain', 'type'])->all());
+        }
+
+        $names = [];
+        foreach ($rows as $row) {
+            $names = in_array($row->type, ['subdomain', 'vhostsubdomain'], true)
+                ? [...$names, (string) $row->domain]
+                : [...$names, (string) $row->domain, 'www.'.$row->domain, '*.'.$row->domain];
+        }
+
+        return $names;
     }
 
     /**

@@ -87,6 +87,27 @@ the HTTP API remains under `/api/v1`.
   (`validate_cron::min_interval`), from the run times of a day and the days the job runs on. Before, `0 0 1 * 1` (the
   1st of the month or every Monday, which runs on two days in a row) passed a weekly limit, and a job every Monday
   counted as daily.
+- Website options are those ISPConfig 3.4 offers; a stored value sent back unchanged is kept:
+  - IP addresses: `*` when the server allows the wildcard, otherwise a virtual host address of the website's server,
+    for client and reseller keys one shared by all clients or assigned to the website's or the key's client. Before,
+    a client key could create a website with any text as its address, which reached the VirtualHost line of the web
+    server, or with an address assigned to another client;
+  - directive snippet: an active snippet for the server's web server that customers may see, for every key. Before,
+    a key with the snippet option could choose a snippet the administrator kept for itself;
+  - SSL domain: a host name, for client and reseller keys a name of the website, its alias domains or subdomains;
+    SSL country: two capital letters;
+  - the folder of a vhost subdomain or alias is stored in lower case without slashes at the ends and is none of the
+    website's own folders (`ssl`, `log`, `backup`, `etc`, `dev` and the other jail folders), which it would publish
+    (ISPConfig `is_blacklisted_web_path`); the folder format is the one of 3.4;
+  - `php_open_basedir` takes absolute paths without `..` segments, and no word of the jailkit sections and programs
+    starts with `-`, which `jk_init` and `jk_cp` read as an option (resellers with the Options tab).
+
+### Fixed
+
+- A website save by a client or reseller key keeps the stored values of the settings its plan hides (SSL, Let's
+  Encrypt, CGI, SSI, Perl, Ruby, Python, error documents, directive snippet), as ISPConfig does. Before, the save
+  switched off SSL and Let's Encrypt an administrator had enabled for the client. A new website still gets the plan's
+  values.
 
 ### Upgrade notes
 
@@ -97,6 +118,12 @@ the HTTP API remains under `/api/v1`.
 - To use an own domain blacklist (ISPConfig's `security/domain.blacklist.custom`), copy it to a file the API user can
   read, set `API_DOMAIN_BLACKLIST=<path>` in `/opt/ispconfig-rest/.env` and rebuild the config cache. Without it, the
   list ISPConfig 3.4 ships applies.
+- A vhost subdomain or alias can no longer use one of the website's own folders as its folder: a client that names
+  its folder after the subdomain gets a 422 for `dev`, `log` or `ssl` and chooses another folder. Existing websites
+  with such a folder, with an address that is not one of the server, or with a snippet customers may not see keep
+  them; review them with `SELECT domain_id, domain, web_folder FROM web_domain WHERE type IN ('vhostsubdomain',
+  'vhostalias') AND SUBSTRING_INDEX(web_folder, '/', 1) IN ('backup','bin','cgi-bin','dev','etc','home','lib',
+  'lib32','lib64','log','opt','ssl','usr','var','proc','net','sys','srv','sbin','run')`.
 
 ## [1.7.0] - 2026-12-21
 

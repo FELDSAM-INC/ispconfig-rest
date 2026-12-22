@@ -19,6 +19,9 @@ abstract class WebDomainRequest extends SitesRequest
 {
     use EnforcesBackupLimit;
 
+    /** Folders of a website that no vhost subdomain or alias serves (ISPConfig system::is_blacklisted_web_path). */
+    public const RESERVED_WEB_FOLDERS = ['backup', 'bin', 'cgi-bin', 'dev', 'etc', 'home', 'lib', 'lib32', 'lib64', 'log', 'opt', 'ssl', 'usr', 'var', 'proc', 'net', 'sys', 'srv', 'sbin', 'run'];
+
     protected function booleanFields(): array
     {
         return ['dns_sync', 'mail_service',
@@ -48,7 +51,7 @@ abstract class WebDomainRequest extends SitesRequest
             'ip_address' => ['sometimes', 'nullable', 'string', 'max:39'],
             'ipv6_address' => ['sometimes', 'nullable', 'string', 'max:255'],
             'vhost_type' => ['sometimes', Rule::in(['name', 'ip'])],
-            'web_folder' => ['sometimes', 'nullable', 'string', 'max:100', 'regex:@^((?!(.*\.\.)|(.*\./)|(.*//))[^/][\w/_\.\-]{1,100})?$@'],
+            'web_folder' => ['sometimes', 'nullable', 'string', 'max:100', 'regex:@^((?!(.*\.\.)|(.*\./)|(.*//)|(\.$))[\w\.\-][\w/_\.\-]{0,100})?$@D', $this->webFolderRule()],
             'traffic_quota' => ['sometimes', ...$this->quotaRules()],
             'cgi' => ['sometimes', 'boolean'],
             'ssi' => ['sometimes', 'boolean'],
@@ -79,8 +82,8 @@ abstract class WebDomainRequest extends SitesRequest
             'ssl_locality' => ['sometimes', 'nullable', 'string', 'max:255'],
             'ssl_organisation' => ['sometimes', 'nullable', 'string', 'max:255'],
             'ssl_organisation_unit' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'ssl_country' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'ssl_domain' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'ssl_country' => ['sometimes', 'nullable', 'string', 'max:255', $this->keptOr('ssl_country', '/^[A-Z]{2}$/D')],
+            'ssl_domain' => ['sometimes', 'nullable', 'string', 'max:255', $this->keptOr('ssl_domain', '/^((\*\.)?[\w\p{L}-]+(\.[\w\p{L}-]+)*)?$/uD')],
             'stats_type' => ['sometimes', 'nullable', Rule::in(['awstats', 'goaccess', 'webalizer', ''])],
             'stats_password' => ['sometimes', 'nullable', 'string', 'max:255', new InstallationPassword],
             'backup_interval' => ['sometimes', Rule::in(['none', 'daily', 'weekly', 'monthly'])],
@@ -99,7 +102,7 @@ abstract class WebDomainRequest extends SitesRequest
             'pm_process_idle_timeout' => ['sometimes', 'integer', 'min:1'],
             'pm_max_requests' => ['sometimes', 'integer', 'min:0'],
             'disable_symlinknotowner' => ['sometimes', 'boolean'],
-            'php_open_basedir' => ['sometimes', 'nullable', 'string'],
+            'php_open_basedir' => ['sometimes', 'nullable', 'string', $this->keptOr('php_open_basedir', '@^((?!(.*[:/])?\.\.([:/]|$))/[\w\p{L}\p{M}.*\-/]*(:/[\w\p{L}\p{M}.*\-/]*)*)?$@uD')],
             'custom_php_ini' => ['sometimes', 'nullable', 'string', $this->customPhpIniRule()],
             'apache_directives' => ['sometimes', 'nullable', 'string'],
             'nginx_directives' => ['sometimes', 'nullable', 'string'],
@@ -107,8 +110,9 @@ abstract class WebDomainRequest extends SitesRequest
             'http_port' => ['sometimes', 'integer', 'min:1', 'max:65535'],
             'https_port' => ['sometimes', 'integer', 'min:1', 'max:65535'],
             'log_retention' => ['sometimes', 'integer', 'min:0', 'max:9999'],
-            'jailkit_chroot_app_sections' => ['sometimes', 'nullable', 'string', 'regex:/^[a-zA-Z0-9\-\_\ ]*$/'],
-            'jailkit_chroot_app_programs' => ['sometimes', 'nullable', 'string', 'regex:/^[a-zA-Z0-9\.\-\_\/\ ]*$/'],
+            // ISPConfig 3.4: no word starts with "-", which jk_init and jk_cp would read as an option.
+            'jailkit_chroot_app_sections' => ['sometimes', 'nullable', 'string', 'regex:/^(?!-)(?!.*\s-)[a-zA-Z0-9\-\_\ ]*$/D'],
+            'jailkit_chroot_app_programs' => ['sometimes', 'nullable', 'string', 'regex:/^(?!-)(?!.*\s-)[a-zA-Z0-9\.\-\_\/\ ]*$/D'],
             'delete_unused_jailkit' => ['sometimes', 'boolean'],
             'sys_groupid' => ['sometimes', 'integer', Rule::exists('sys_group', 'groupid')],
         ];
@@ -129,6 +133,42 @@ abstract class WebDomainRequest extends SitesRequest
 
             if (preg_match('/\.acme\.invalid$/', $value)) {
                 $fail('The :attribute must not end in .acme.invalid.');
+            }
+        };
+    }
+
+    /**
+     * The value matches the ISPConfig 3.4 format, or is the stored value sent back unchanged (keep_stored_values).
+     */
+    protected function keptOr(string $column, string $regex): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($column, $regex): void {
+            if (! is_string($value) || $value === '' || $value === $this->storedWebValue($column)) {
+                return;
+            }
+
+            if (preg_match($regex, $value) !== 1) {
+                $fail("The {$attribute} format is invalid.");
+            }
+        };
+    }
+
+    /**
+     * The folder of a vhost subdomain or alias is not one of the website's own folders (ISPConfig
+     * system::is_blacklisted_web_path): a subdomain served from `ssl`, `log` or `backup` published the website's keys,
+     * logs or backups.
+     */
+    protected function webFolderRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if (! in_array($this->input('type'), ['vhostsubdomain', 'vhostalias'], true)) {
+                return;
+            }
+
+            $first = strtolower(explode('/', ltrim((string) $value, '/'))[0]);
+
+            if (in_array($first, self::RESERVED_WEB_FOLDERS, true)) {
+                $fail("The web_folder cannot be the website's own folder {$first}.");
             }
         };
     }

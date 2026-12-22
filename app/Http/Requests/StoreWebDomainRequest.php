@@ -31,6 +31,11 @@ class StoreWebDomainRequest extends WebDomainRequest
 
         if ($this->isVhost()) {
             $this->mergeAssignedServerDefault('web');
+        } elseif (is_string($folder = $this->input('web_folder'))) {
+            // The folder of a vhost subdomain or alias: lower case, without the slash at either end (ISPConfig).
+            $folder = strtolower($folder);
+            $folder = str_starts_with($folder, '/') ? substr($folder, 1) : $folder;
+            $this->merge(['web_folder' => str_ends_with($folder, '/') ? substr($folder, 0, -1) : $folder]);
         }
     }
 

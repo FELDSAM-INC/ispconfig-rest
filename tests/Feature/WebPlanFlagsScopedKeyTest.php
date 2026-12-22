@@ -150,7 +150,7 @@ class WebPlanFlagsScopedKeyTest extends TestCase
         $this->assertSame(0, DB::table('web_domain')->where('domain', 'flags.test')->count());
     }
 
-    public function test_unchanged_values_are_accepted_and_forbidden_flags_are_forced_on_save(): void
+    public function test_unchanged_values_are_accepted_and_hidden_settings_are_kept_on_save(): void
     {
         $site = $this->seedVhost('clientA', [
             'cgi' => 'y', 'ssi' => 'y', 'perl' => 'y', 'ruby' => 'y', 'python' => 'y',
@@ -162,13 +162,15 @@ class WebPlanFlagsScopedKeyTest extends TestCase
         $this->putJson("/api/v1/sites/web-domains/{$site}", ['cgi' => true, 'active' => true], $this->tenantHeaders('clientA'))
             ->assertStatus(200);
 
+        // ISPConfig 3.4: a save keeps the stored values of the settings the plan hides, also those an
+        // administrator set; suexec is forced on.
         $new = $this->lastDatalogNew();
         foreach (['cgi', 'ssi', 'perl', 'ruby', 'python', 'ssl', 'ssl_letsencrypt'] as $flag) {
-            $this->assertSame('n', $new[$flag], "{$flag} forced off");
+            $this->assertSame('y', $new[$flag], "{$flag} kept");
         }
         $this->assertSame('y', $new['suexec']);
-        $this->assertSame('0', (string) $new['errordocs']);
-        $this->assertSame('0', (string) $new['directive_snippets_id']);
+        $this->assertSame('1', (string) $new['errordocs']);
+        $this->assertSame('3', (string) $new['directive_snippets_id']);
         $this->assertSame('y', $new['active']);
     }
 

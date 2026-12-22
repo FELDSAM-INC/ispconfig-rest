@@ -310,7 +310,7 @@ class WebAdminOptionsScopedKeyTest extends TestCase
 
     public function test_ssl_tab_fields_require_the_ssl_option(): void
     {
-        $site = $this->seedVhost('clientA');
+        $site = $this->seedVhost('clientA', ['domain' => 'example.test']);
         $headers = $this->tenantHeaders('clientA');
         $fields = [
             'ssl_state' => 'Prague', 'ssl_locality' => 'Prague', 'ssl_organisation' => 'Acme',
@@ -328,6 +328,12 @@ class WebAdminOptionsScopedKeyTest extends TestCase
         $this->setFlags('clientA', ['limit_ssl' => 'y']);
         $this->putJson("/api/v1/sites/web-domains/{$site}", $fields, $headers)->assertStatus(200);
         $this->assertSame('CZ', DB::table('web_domain')->where('domain_id', $site)->value('ssl_country'));
+
+        // ISPConfig 3.4: the SSL domain is a name of the website, the country a country code.
+        $this->putJson("/api/v1/sites/web-domains/{$site}", ['ssl_domain' => 'other.test'], $headers)
+            ->assertStatus(422)->assertJsonValidationErrors('ssl_domain');
+        $this->putJson("/api/v1/sites/web-domains/{$site}", ['ssl_country' => 'C/Z'], $headers)
+            ->assertStatus(422)->assertJsonValidationErrors('ssl_country');
     }
 
     public function test_plain_client_key_cannot_change_identity_fields_of_a_vhost(): void
