@@ -99,6 +99,20 @@ class WebDomainSslController extends Controller
             ]);
         }
 
+        // ISPConfig 3.4: a bundle holds readable certificates only; the web server refuses to load an unreadable one.
+        $bundle = trim((string) ($data['ssl_bundle'] ?? ''));
+        if ($bundle !== '') {
+            $readable = preg_match_all('/-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/s', $bundle, $matches) > 0;
+            foreach ($matches[0] as $pem) {
+                $readable = $readable && @openssl_x509_read($pem) !== false;
+            }
+            if (! $readable) {
+                throw ValidationException::withMessages([
+                    'ssl_bundle' => 'The bundle must hold valid PEM certificates.',
+                ]);
+            }
+        }
+
         $result = DB::transaction(fn () => $this->service->saveSsl(
             $webDomain,
             $data['ssl_cert'],

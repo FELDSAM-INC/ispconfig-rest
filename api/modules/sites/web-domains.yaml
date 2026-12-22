@@ -412,8 +412,8 @@
       `ssl_action='save'`, which triggers the server plugin to install the
       certificate (legacy parity).
 
-      Certificate and key must be valid PEM and must match each other
-      (422 otherwise).
+      Certificate and key must be valid PEM and must match each other, and a
+      bundle holds valid PEM certificates only (ISPConfig 3.4; 422 otherwise).
 
       Client and reseller keys whose plan does not include SSL (`limit_ssl`) receive 403 (spec 020).
     parameters:

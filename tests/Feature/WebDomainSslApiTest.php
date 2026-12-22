@@ -116,6 +116,15 @@ class WebDomainSslApiTest extends SitesApiTestCase
             ->assertStatus(422)
             ->assertJsonStructure(['errors' => ['ssl_key']]);
 
+        // ISPConfig 3.4: a bundle holds readable certificates only.
+        foreach (['not a certificate', "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----", $pair['cert']."\n-----BEGIN CERTIFICATE-----\nbroken\n-----END CERTIFICATE-----"] as $bundle) {
+            $this->postJson("/api/v1/sites/web-domains/{$id}/ssl", [
+                'ssl_cert' => $pair['cert'], 'ssl_key' => $pair['key'], 'ssl_bundle' => $bundle,
+            ], $this->authHeaders())
+                ->assertStatus(422)
+                ->assertJsonStructure(['errors' => ['ssl_bundle']]);
+        }
+
         $this->assertSame(0, DB::table('sys_datalog')->count());
     }
 

@@ -110,6 +110,8 @@ the HTTP API remains under `/api/v1`.
   - the folder of a vhost subdomain or alias is stored in lower case without slashes at the ends and is none of the
     website's own folders (`ssl`, `log`, `backup`, `etc`, `dev` and the other jail folders), which it would publish
     (ISPConfig `is_blacklisted_web_path`); the folder format is the one of 3.4;
+  - an uploaded certificate bundle holds readable PEM certificates only, as the certificate and key already did: the
+    web server does not start with an unreadable bundle;
   - `php_open_basedir` takes absolute paths without `..` segments, and no word of the jailkit sections and programs
     starts with `-`, which `jk_init` and `jk_cp` read as an option (resellers with the Options tab).
 - Databases (ISPConfig 3.4): after a prefix that ends in a digit, database and database user names do not start with
