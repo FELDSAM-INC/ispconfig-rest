@@ -816,8 +816,11 @@ properties:
       System group ID (client group) that owns the web domain. Defaults to
       the admin group; supply a client group to assign the site to a client.
       Child resources (FTP/shell/cron/WebDAV users, folders, databases)
-      inherit this group. An update cannot change it: the API does not move
-      the child records, so the previous owner would keep access to them.
+      inherit this group. Only an admin key changes it on update, and only for
+      a `vhost`: its FTP, WebDAV and shell users, cron jobs, protected folders
+      and their users, child domains, databases and database users move to the
+      new owner with it (ISPConfig 3.4), so the previous owner keeps no access.
+      The files stay where they are.
     example: 10
 
   sys_perm_user:

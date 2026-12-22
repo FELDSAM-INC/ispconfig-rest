@@ -41,8 +41,8 @@ class ScopedReferenceSitesTest extends TestCase
     public function test_website_update_cannot_transfer_ownership_outside_scope(): void
     {
         $before = DB::table('sys_datalog')->count();
-        // The owner never changes on update: the API does not move the website's child records.
-        foreach (['clientA', 'admin'] as $actor) {
+        // Only the admin moves a website to another client (ISPConfig 3.4: with its records).
+        foreach (['clientA', 'reseller'] as $actor) {
             $this->putJson('/api/v1/sites/web-domains/'.$this->vhost['clientA'], [
                 'sys_groupid' => $this->tenant('clientB')['groupid'],
             ], $this->tenantHeaders($actor))->assertStatus(422)->assertJsonValidationErrors('sys_groupid');
@@ -57,6 +57,28 @@ class ScopedReferenceSitesTest extends TestCase
         $this->putJson('/api/v1/sites/web-domains/'.$this->vhost['clientA'], [
             'sys_groupid' => $this->tenant('clientA')['groupid'],
         ], $this->tenantHeaders('clientA'))->assertOk();
+    }
+
+    public function test_an_admin_moves_a_website_with_its_records(): void
+    {
+        $site = $this->vhost['clientA'];
+        $ftp = (int) DB::table('ftp_user')->insertGetId($this->ownedBy('clientA', ['server_id' => 1, 'parent_domain_id' => $site, 'username' => 'aftp']), 'ftp_user_id');
+        $shell = (int) DB::table('shell_user')->insertGetId($this->ownedBy('clientA', ['server_id' => 1, 'parent_domain_id' => $site, 'username' => 'ashell']), 'shell_user_id');
+        $dbUser = $this->dbUser['clientA'];
+        $database = (int) DB::table('web_database')->insertGetId($this->ownedBy('clientA', ['server_id' => 1, 'parent_domain_id' => $site, 'database_name' => 'a_db', 'database_user_id' => $dbUser]), 'database_id');
+        $folderUser = (int) DB::table('web_folder_user')->insertGetId($this->ownedBy('clientA', ['server_id' => 1, 'web_folder_id' => $this->folder['clientA'], 'username' => 'afolder']), 'web_folder_user_id');
+
+        $this->putJson("/api/v1/sites/web-domains/{$site}", ['sys_groupid' => $this->tenant('clientB')['groupid']], $this->tenantHeaders('admin'))->assertOk();
+
+        $owner = ['sys_userid' => 1, 'sys_groupid' => $this->tenant('clientB')['groupid']];
+        foreach (['ftp_user' => ['ftp_user_id', $ftp], 'shell_user' => ['shell_user_id', $shell], 'web_database' => ['database_id', $database],
+            'web_database_user' => ['database_user_id', $dbUser], 'web_folder' => ['web_folder_id', $this->folder['clientA']],
+            'web_folder_user' => ['web_folder_user_id', $folderUser], 'web_domain' => ['domain_id', $site]] as $table => [$key, $id]) {
+            $this->assertDatabaseHas($table, [$key => $id] + $owner);
+        }
+
+        // The previous owner reads none of them any more.
+        $this->getJson("/api/v1/sites/ftp-users/{$ftp}", $this->tenantHeaders('clientA'))->assertNotFound();
     }
 
     public function test_website_type_and_parent_follow_ispconfig_3_4(): void

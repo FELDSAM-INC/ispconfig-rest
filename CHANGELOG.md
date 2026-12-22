@@ -44,9 +44,10 @@ the HTTP API remains under `/api/v1`.
 - Shell users: `ssh_rsa` holds public keys only, one per line, comments and empty lines allowed (ISPConfig 3.3.3
   `check_ssh_keys`). Before, a private key or any text was copied into the user's `authorized_keys`.
 - Websites: an update can no longer change the type (an alias turned into a website left the alias limit for the
-  website limit), give a website a parent, move a vhost child to a parent on another server, or change the owner
-  (`sys_groupid`). The API does not move the child records of a website, so the previous owner kept its FTP, shell,
-  cron and database users of the moved website. Sending the stored values is accepted.
+  website limit), give a website a parent or move a vhost child to a parent on another server. Only an admin key
+  moves a website to another client (`sys_groupid`), and its FTP, WebDAV and shell users, cron jobs, protected folders
+  and their users, child domains, databases and database users now move with it (ISPConfig 3.4). Before, the previous
+  owner kept them and with them access to the moved website. Sending the stored values is accepted.
 - Domain module: a reseller key can no longer register the name of another customer's domain, zone, website or mail
   domain, a name below it or above it, nor a shared reverse zone, and cannot rename a domain (ISPConfig 3.4). A domain
   in use by a zone, mail domain or website is not deleted (409). Domain services refuse a domain below a domain of

@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Http\Requests\Concerns\EnforcesWebPermissions;
 use App\Http\Requests\Concerns\ScopesReferences;
 use App\Models\WebDomain;
+use App\Support\IspContext;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -60,12 +61,15 @@ class UpdateWebDomainRequest extends WebDomainRequest
                     [$this->immutableRule(fn () => $this->currentDomain() ? (int) $this->currentDomain()->getAttributes()['parent_domain_id'] : null, 'parent website')]
                 ),
             ],
-            // The owner changes only with its child records (FTP, shell, cron, databases),
-            // which the API does not move; the old owner would keep access to them.
+            // ISPConfig 3.4 moves a website to another client with its records (FTP, shell, cron,
+            // databases, child domains); the API does so for admin keys and vhosts only. A vhost
+            // child belongs to the owner of its parent.
             'sys_groupid' => [
                 'sometimes',
                 'integer',
-                $this->immutableRule(fn () => $this->currentDomain() ? (int) $this->currentDomain()->getAttributes()['sys_groupid'] : null, 'owner'),
+                $this->immutableRule(fn () => $this->currentDomain() && ! (app(IspContext::class)->authScope()->isAdmin
+                    && ($this->currentDomain()->getAttributes()['type'] ?? 'vhost') === 'vhost')
+                    ? (int) $this->currentDomain()->getAttributes()['sys_groupid'] : null, 'owner'),
             ],
             'hd_quota' => [
                 'sometimes',

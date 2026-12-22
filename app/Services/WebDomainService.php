@@ -313,15 +313,56 @@ class WebDomainService
 
         // Extensions adjust the final record (spec 058); the checks run again on what they set.
         $this->hooks->runSaving($domain, $fields, 'update');
-        if ($domain->isDirty('sys_groupid')) {
+        $ownerChanged = $domain->isDirty('sys_groupid');
+        if ($ownerChanged) {
             $this->assertOwningGroup((int) $domain->getAttribute('sys_groupid'));
+            // The previous owner's user no longer matches (ISPConfig: the acting user).
+            $domain->setAttribute('sys_userid', $this->context->authScope()->sysUserId);
         }
         $this->runConfigDependentChecks($domain->getAttributes(), (int) $domain->getKey());
         $domain->setAttribute('server_php_id', $this->resolveServerPhpId($domain->getAttributes()));
         $domain->save();
+        if ($ownerChanged) {
+            $this->moveRecordsToOwner($domain);
+        }
         $this->hooks->runSaved($domain, $fields, 'update');
 
         return $domain->refresh();
+    }
+
+    /**
+     * A website moved to another client takes its records along (ISPConfig 3.4
+     * sites_web_vhost_domain_plugin::sites_web_vhost_domain_client_change): FTP,
+     * WebDAV and shell users, cron jobs, protected folders and their users,
+     * child domains, databases and their users get the website's owner, so the
+     * previous owner keeps no access to them. The files stay in place.
+     */
+    private function moveRecordsToOwner(WebDomain $domain): void
+    {
+        $id = (int) $domain->getKey();
+        $owner = ['sys_userid' => (int) $domain->getAttribute('sys_userid'), 'sys_groupid' => (int) $domain->getAttribute('sys_groupid')];
+        $children = [
+            'ftp_user' => 'ftp_user_id', 'webdav_user' => 'webdav_user_id', 'web_folder' => 'web_folder_id',
+            'shell_user' => 'shell_user_id', 'cron' => 'id', 'web_domain' => 'domain_id', 'web_database' => 'database_id',
+        ];
+
+        foreach ($children as $table => $key) {
+            foreach (DB::table($table)->where('parent_domain_id', $id)->pluck($key) as $childId) {
+                $this->datalog->updateRecord($table, $key, (int) $childId, $owner);
+            }
+        }
+
+        $folders = DB::table('web_folder')->where('parent_domain_id', $id)->pluck('web_folder_id');
+        foreach (DB::table('web_folder_user')->whereIn('web_folder_id', $folders)->pluck('web_folder_user_id') as $userId) {
+            $this->datalog->updateRecord('web_folder_user', 'web_folder_user_id', (int) $userId, $owner);
+        }
+
+        $databases = DB::table('web_database')->where('parent_domain_id', $id)->get(['database_user_id', 'database_ro_user_id']);
+        $users = $databases->pluck('database_user_id')->merge($databases->pluck('database_ro_user_id'))
+            ->map(fn ($userId): int => (int) $userId)->filter(fn (int $userId): bool => $userId > 0)->unique();
+        foreach ($users as $userId) {
+            $this->datalog->updateRecord('web_database_user', 'database_user_id', $userId, $owner);
+        }
     }
 
     private function assertOwningGroup(int $groupId): void
