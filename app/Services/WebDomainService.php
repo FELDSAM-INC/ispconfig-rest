@@ -493,13 +493,22 @@ class WebDomainService
 
     /**
      * The traffic statistics of a renamed website go to its new name (ISPConfig 3.4 tools_sites::rename_web_traffic).
-     * The statistics are kept by host name only, so they stay where they are while another website (on another
-     * server or address) has the old or the new name.
+     * The statistics are kept by host name only: those of a name another website (on another server or address)
+     * still has stay, and those of a name nobody has any more are not left for its next holder.
      */
     private function renameWebTraffic(string $old, string $new, int $id): void
     {
-        if ($old === '' || $new === '' || $old === $new || ! Schema::hasTable('web_traffic')
-            || DB::table('web_domain')->whereIn('domain', [$old, $new])->where('domain_id', '!=', $id)->exists()) {
+        if ($old === '' || $new === '' || $old === $new || ! Schema::hasTable('web_traffic')) {
+            return;
+        }
+
+        $held = fn (string $name): bool => DB::table('web_domain')->where('domain', $name)->where('domain_id', '!=', $id)->exists();
+        if ($held($old)) {
+            return; // the other website keeps them
+        }
+        if ($held($new)) {
+            DB::table('web_traffic')->where('hostname', $old)->delete(); // not merged into the other website's
+
             return;
         }
         DB::table('web_traffic')->where('hostname', $new)->delete();

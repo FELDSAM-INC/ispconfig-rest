@@ -151,9 +151,12 @@ class WebsiteUpdateFollowUpsTest extends TestCase
             ->assertStatus(422)->assertJsonValidationErrors('domain');
         $this->assertSame(0, DB::table('sys_datalog')->count());
 
-        // The administrator may, on another address; client B's traffic statistics stay its own.
+        // The administrator may, on another address; client B's traffic statistics stay its own, and those of the
+        // vacated name shop.a.test are not left for its next holder.
+        DB::table('web_traffic')->insert(['hostname' => 'shop.a.test', 'traffic_date' => '2026-12-01', 'traffic_bytes' => 3]);
         $this->putJson("/api/v1/sites/web-domains/{$this->site}", ['domain' => 'b.test'], $this->tenantHeaders('admin'))->assertOk();
         $this->assertSame(7, (int) DB::table('web_traffic')->where('hostname', 'shop.b.test')->value('traffic_bytes'));
+        $this->assertSame(0, DB::table('web_traffic')->where('hostname', 'shop.a.test')->count());
 
         // The same name on the same server and address is refused like a direct write.
         $other = $this->child('blog.b.test', 'subdomain');

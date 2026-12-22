@@ -125,8 +125,8 @@ the HTTP API remains under `/api/v1`.
 
 - Website updates take along what ISPConfig 3.4 updates with them: a rename renames the subdomains, vhost subdomains
   and vhost aliases below the old name (each new name passes the checks of a direct write, so a rename cannot take the
-  website name of another customer), the SSL domain, the name in open_basedir and the traffic statistics (kept while
-  another website has the name); backup
+  website name of another customer), the SSL domain, the name in open_basedir and the traffic statistics (those of a
+  name another website still has stay, those of a vacated name are not left for its next holder); backup
   interval and copies go to the website's databases (also through `backup-settings`), a new address to its vhost
   children, a new PHP version writes the shell users and cron jobs with placeholders again (#7123); an empty
   AllowOverride or open_basedir gets the server's default.
