@@ -81,7 +81,7 @@ class ScopedReferenceSitesTest extends TestCase
         $this->getJson("/api/v1/sites/ftp-users/{$ftp}", $this->tenantHeaders('clientA'))->assertNotFound();
     }
 
-    public function test_a_moved_website_takes_the_records_of_its_vhost_children_but_no_shared_database_user(): void
+    public function test_a_moved_website_takes_the_records_of_its_vhost_children_and_keeps_no_shared_database_user(): void
     {
         $site = $this->vhost['clientA'];
         $child = (int) DB::table('web_domain')->insertGetId($this->ownedBy('clientA', [
@@ -93,14 +93,21 @@ class ScopedReferenceSitesTest extends TestCase
         ]), 'domain_id');
         $shared = $this->dbUser['clientA'];
         DB::table('web_database')->insert($this->ownedBy('clientA', ['server_id' => 1, 'parent_domain_id' => $site, 'database_name' => 'a_moved', 'database_user_id' => $shared]));
-        DB::table('web_database')->insert($this->ownedBy('clientA', ['server_id' => 1, 'parent_domain_id' => $other, 'database_name' => 'a_stays', 'database_ro_user_id' => $shared]));
+        $staying = (int) DB::table('web_database')->insertGetId($this->ownedBy('clientA', ['server_id' => 1, 'parent_domain_id' => $other, 'database_name' => 'a_stays', 'database_ro_user_id' => $shared]), 'database_id');
+        $before = DB::table('sys_datalog')->count();
 
+        // A database user that also serves a database staying behind blocks the move.
+        $this->putJson("/api/v1/sites/web-domains/{$site}", ['sys_groupid' => $this->tenant('clientB')['groupid']], $this->tenantHeaders('admin'))
+            ->assertStatus(422)->assertJsonValidationErrors('sys_groupid');
+        $this->assertSame($before, DB::table('sys_datalog')->count());
+        $this->assertDatabaseHas('web_domain', ['domain_id' => $site, 'sys_groupid' => $this->tenant('clientA')['groupid']]);
+
+        DB::table('web_database')->where('database_id', $staying)->update(['database_ro_user_id' => 0]);
         $this->putJson("/api/v1/sites/web-domains/{$site}", ['sys_groupid' => $this->tenant('clientB')['groupid']], $this->tenantHeaders('admin'))->assertOk();
 
         $this->assertDatabaseHas('ftp_user', ['ftp_user_id' => $childFtp, 'sys_groupid' => $this->tenant('clientB')['groupid']]);
         $this->assertDatabaseHas('web_database', ['database_name' => 'a_moved', 'sys_groupid' => $this->tenant('clientB')['groupid']]);
-        // The user of a database that stays with the previous owner stays too.
-        $this->assertDatabaseHas('web_database_user', ['database_user_id' => $shared, 'sys_groupid' => $this->tenant('clientA')['groupid']]);
+        $this->assertDatabaseHas('web_database_user', ['database_user_id' => $shared, 'sys_groupid' => $this->tenant('clientB')['groupid']]);
     }
 
     public function test_website_type_and_parent_follow_ispconfig_3_4(): void

@@ -49,8 +49,8 @@ the HTTP API remains under `/api/v1`.
   website limit), give a website a parent or move a vhost child to a parent on another server. Only an admin key
   moves a website to another client (`sys_groupid`), and its FTP, WebDAV and shell users, cron jobs, protected folders
   and their users, child domains, databases and database users now move with it (ISPConfig 3.4), also those of its
-  vhost subdomains and vhost aliases. A database user that a database of another website still uses stays with its
-  owner. Before, the previous owner kept them and with them access to the moved website. Sending the stored values is
+  vhost subdomains and vhost aliases. A website whose database user also serves a database of another website is not
+  moved (422) until its databases have their own users. Before, the previous owner kept them and with them access to the moved website. Sending the stored values is
   accepted.
 - Domain module: a reseller key can no longer register the name of another customer's domain, zone, website or mail
   domain, a name below it or above it, nor a shared reverse zone, and cannot rename a domain (ISPConfig 3.4). A domain

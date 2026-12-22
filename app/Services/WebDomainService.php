@@ -316,6 +316,7 @@ class WebDomainService
         $ownerChanged = $domain->isDirty('sys_groupid');
         if ($ownerChanged) {
             $this->assertOwningGroup((int) $domain->getAttribute('sys_groupid'));
+            $this->assertNoSharedDatabaseUsers((int) $domain->getKey());
             // The previous owner's user no longer matches (ISPConfig: the acting user).
             $domain->setAttribute('sys_userid', $this->context->authScope()->sysUserId);
         }
@@ -336,14 +337,12 @@ class WebDomainService
      * WebDAV and shell users, cron jobs, protected folders and their users,
      * child domains, databases and their users get the website's owner, so the
      * previous owner keeps no access to them; the records of its vhost
-     * subdomains and vhost aliases too. A database user that a database of
-     * another website still uses stays with its owner. The files stay in place.
+     * subdomains and vhost aliases too. The files stay in place.
      */
     private function moveRecordsToOwner(WebDomain $domain): void
     {
         $owner = ['sys_userid' => (int) $domain->getAttribute('sys_userid'), 'sys_groupid' => (int) $domain->getAttribute('sys_groupid')];
-        $sites = DB::table('web_domain')->where('parent_domain_id', (int) $domain->getKey())->pluck('domain_id')
-            ->map(fn ($id): int => (int) $id)->prepend((int) $domain->getKey())->unique()->values()->all();
+        $sites = $this->siteFamily((int) $domain->getKey());
         $children = [
             'ftp_user' => 'ftp_user_id', 'webdav_user' => 'webdav_user_id', 'web_folder' => 'web_folder_id',
             'shell_user' => 'shell_user_id', 'cron' => 'id', 'web_domain' => 'domain_id', 'web_database' => 'database_id',
@@ -364,13 +363,39 @@ class WebDomainService
         $users = $databases->pluck('database_user_id')->merge($databases->pluck('database_ro_user_id'))
             ->map(fn ($userId): int => (int) $userId)->filter(fn (int $userId): bool => $userId > 0)->unique();
         foreach ($users as $userId) {
-            $shared = DB::table('web_database')
-                ->whereNotIn('parent_domain_id', $sites)
-                ->where(fn ($query) => $query->where('database_user_id', $userId)->orWhere('database_ro_user_id', $userId))
-                ->exists();
-            if (! $shared) {
-                $this->datalog->updateRecord('web_database_user', 'database_user_id', $userId, $owner);
-            }
+            $this->datalog->updateRecord('web_database_user', 'database_user_id', $userId, $owner);
+        }
+    }
+
+    /**
+     * The website and its vhost children.
+     *
+     * @return array<int, int>
+     */
+    private function siteFamily(int $id): array
+    {
+        return DB::table('web_domain')->where('parent_domain_id', $id)->pluck('domain_id')
+            ->map(fn ($childId): int => (int) $childId)->prepend($id)->unique()->values()->all();
+    }
+
+    /**
+     * A database user that also serves a database staying with the previous owner cannot move: the new owner would
+     * control the other database's credential, and left behind it would give the previous owner the moved database.
+     */
+    private function assertNoSharedDatabaseUsers(int $id): void
+    {
+        $sites = $this->siteFamily($id);
+        $databases = DB::table('web_database')->whereIn('parent_domain_id', $sites)->get(['database_user_id', 'database_ro_user_id']);
+        $users = $databases->pluck('database_user_id')->merge($databases->pluck('database_ro_user_id'))
+            ->map(fn ($userId): int => (int) $userId)->filter(fn (int $userId): bool => $userId > 0)->unique()->values()->all();
+
+        $shared = $users !== [] && DB::table('web_database')
+            ->whereNotIn('parent_domain_id', $sites)
+            ->where(fn ($query) => $query->whereIn('database_user_id', $users)->orWhereIn('database_ro_user_id', $users))
+            ->exists();
+
+        if ($shared) {
+            throw ValidationException::withMessages(['sys_groupid' => 'A database user of this website also serves a database of another website. Give the databases of this website their own users before moving it to another client.']);
         }
     }
 

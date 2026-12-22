@@ -819,8 +819,9 @@ properties:
       inherit this group. Only an admin key changes it on update, and only for
       a `vhost`: its FTP, WebDAV and shell users, cron jobs, protected folders
       and their users, child domains, databases and database users move to the
-      new owner with it (ISPConfig 3.4), so the previous owner keeps no access.
-      The files stay where they are.
+      new owner with it (ISPConfig 3.4), also those of its vhost children, so the
+      previous owner keeps no access. A website whose database user also serves a
+      database of another website is not moved (422). The files stay where they are.
     example: 10
 
   sys_perm_user:
