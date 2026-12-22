@@ -99,114 +99,109 @@ class CronJob extends BaseModel
     }
 
     /**
-     * Field ranges and minute weights of legacy validate_cron
-     * (run_time_format): [min entry, max entry, minutes per unit].
+     * Shortest time in minutes between two runs — port of ISPConfig 3.4
+     * validate_cron::min_interval, which cron_edit.php compares with the
+     * client limit `limit_cron_frequency`.
      *
-     * @var array<string, array{0: int, 1: int, 2: int}>
-     */
-    private const RUN_FIELDS = [
-        'run_min' => [0, 59, 1],
-        'run_hour' => [0, 23, 60],
-        'run_mday' => [1, 31, 1440],
-        'run_month' => [1, 12, 40320], // 1440 * 28 — legacy: "not exactly but enough"
-        'run_wday' => [0, 7, 1440],
-    ];
-
-    /**
-     * Shortest interval between two runs in minutes — port of the
-     * `cron_min_freq` accumulation of validate_cron.inc.php:203-222 (spec 035).
-     *
-     * Per field the smallest gap between the values it fires at (including the
-     * wrap-around to the next period) is weighted into minutes and kept only
-     * while it stays inside the field's own range; the job's interval is the
-     * smallest kept value. Null when no field constrains the schedule, when a
-     * field is invalid (validation refuses those with 422 before any limit
-     * check) and for the `@reboot` month, which legacy accepts without a
-     * frequency.
+     * The run times of a day (hours x minutes) give the shortest gap within a
+     * day; the days on which the job runs over eight years (every day pattern
+     * twice, also February 29) give the gap from the last run of a day to the
+     * first run of the next one. Day of month and day of week combine like
+     * cron: either one when both are restricted, both when one starts with *.
+     * Null when a field is invalid (validation refuses those with 422 before
+     * any limit check), for the `@reboot` month and for a job that never runs
+     * twice.
      */
     public static function minIntervalMinutes(string $min, string $hour, string $mday, string $month, string $wday): ?int
     {
-        $fields = ['run_min' => $min, 'run_hour' => $hour, 'run_mday' => $mday, 'run_month' => $month, 'run_wday' => $wday];
-        $interval = null;
-
-        foreach ($fields as $field => $value) {
-            if ($field === 'run_month' && $value === '@reboot') {
-                continue;
-            }
-
-            if (! self::isValidRunTime($field, $value)) {
-                return null;
-            }
-
-            $frequency = self::fieldFrequency($field, $value);
-
-            if ($frequency === null) {
-                continue;
-            }
-
-            $interval = $interval === null ? $frequency : min($interval, $frequency);
-        }
-
-        return $interval;
-    }
-
-    /**
-     * The weighted shortest gap of one schedule field, or null when the field
-     * does not constrain the interval (legacy stores a value only while
-     * `$min_freq > 0 && $min_freq <= $max_entry`).
-     */
-    private static function fieldFrequency(string $field, string $value): ?int
-    {
-        [$minEntry, $maxEntry, $weight] = self::RUN_FIELDS[$field];
-        $used = [];
-
-        foreach (explode(',', str_replace(' ', '', $value)) as $entry) {
-            if (! preg_match("'^(((\d+)(\-(\d+))?)|\*)(\/([1-9]\d*))?$'", $entry, $matches)) {
-                return null;
-            }
-
-            $from = $minEntry;
-            $to = $maxEntry;
-
-            if ($matches[1] !== '*') {
-                $from = (int) $matches[3];
-                $to = empty($matches[4]) ? $from : (int) $matches[5];
-            }
-
-            $step = empty($matches[7]) ? 1 : (int) $matches[7];
-
-            for ($tick = $from; $tick <= $to; $tick += $step) {
-                $used[] = $tick;
-            }
-        }
-
-        sort($used);
-        $used = array_values(array_unique($used));
-
-        if ($used === []) {
+        if (trim($month) === '@reboot') {
             return null;
         }
 
-        $frequency = -1;
-        $previous = -1;
+        foreach (['run_min' => $min, 'run_hour' => $hour, 'run_mday' => $mday, 'run_month' => $month, 'run_wday' => $wday] as $field => $value) {
+            if (! self::isValidRunTime($field, $value)) {
+                return null;
+            }
+        }
 
-        foreach ($used as $current) {
-            if ($previous !== -1 && ($frequency === -1 || $current - $previous < $frequency)) {
-                $frequency = $current - $previous;
+        $times = [];
+        foreach (array_keys(self::fieldValues($hour, 0, 23)) as $runHour) {
+            foreach (array_keys(self::fieldValues($min, 0, 59)) as $runMinute) {
+                $times[] = $runHour * 60 + $runMinute;
+            }
+        }
+        if ($times === []) {
+            return 0;
+        }
+        sort($times);
+
+        $interval = PHP_INT_MAX;
+        for ($i = 1; $i < count($times); $i++) {
+            $interval = min($interval, $times[$i] - $times[$i - 1]);
+        }
+        $daySpan = $times[count($times) - 1] - $times[0];
+
+        $mdays = self::fieldValues($mday, 1, 31);
+        $months = self::fieldValues($month, 1, 12);
+        $wdays = self::fieldValues($wday, 0, 7);
+        if (isset($wdays[7])) {
+            $wdays[0] = true;
+        }
+        $anyDay = str_starts_with(trim($mday), '*') || str_starts_with(trim($wday), '*');
+
+        $lastDay = null;
+        for ($day = 0; $day < 8 * 366; $day++) {
+            [$dayOfMonth, $monthOfYear, $dayOfWeek] = array_map('intval', explode(' ', gmdate('j n w', (int) gmmktime(0, 0, 0, 1, 1 + $day, 2000))));
+            if (! isset($months[$monthOfYear])) {
+                continue;
+            }
+            $runs = $anyDay
+                ? isset($mdays[$dayOfMonth]) && isset($wdays[$dayOfWeek])
+                : isset($mdays[$dayOfMonth]) || isset($wdays[$dayOfWeek]);
+            if (! $runs) {
+                continue;
+            }
+            if ($lastDay !== null) {
+                $interval = min($interval, ($day - $lastDay) * 1440 - $daySpan);
+            }
+            $lastDay = $day;
+        }
+
+        return $interval === PHP_INT_MAX ? null : $interval;
+    }
+
+    /**
+     * The values of a cron time field as array keys (ISPConfig 3.4
+     * validate_cron::field_values): lists, ranges, * and steps; `5/10` runs
+     * from 5 to the end of the range.
+     *
+     * @return array<int, true>
+     */
+    private static function fieldValues(string $value, int $minEntry, int $maxEntry): array
+    {
+        $values = [];
+
+        foreach (explode(',', str_replace(' ', '', $value)) as $entry) {
+            if (preg_match('/^(?:\*|(\d+)(?:-(\d+))?)(?:\/(\d+))?$/D', $entry, $matches) !== 1) {
+                continue;
             }
 
-            $previous = $current;
+            $step = isset($matches[3]) ? max(1, (int) $matches[3]) : 1;
+
+            if (isset($matches[1]) && $matches[1] !== '') {
+                $from = (int) $matches[1];
+                $to = isset($matches[2]) && $matches[2] !== '' ? (int) $matches[2] : (isset($matches[3]) ? $maxEntry : $from);
+            } else {
+                $from = $minEntry;
+                $to = $maxEntry;
+            }
+
+            for ($tick = $from; $tick <= $to; $tick += $step) {
+                $values[$tick] = true;
+            }
         }
 
-        // The last value against the first of the next period (legacy: wday
-        // 1,4,7 has a gap of 1, not 3).
-        $wrap = ($used[0] - $minEntry) + ($maxEntry - $previous) + 1;
-
-        if ($frequency === -1 || $wrap < $frequency) {
-            $frequency = $wrap;
-        }
-
-        return $frequency > 0 && $frequency <= $maxEntry ? $frequency * $weight : null;
+        return $values;
     }
 
     /**

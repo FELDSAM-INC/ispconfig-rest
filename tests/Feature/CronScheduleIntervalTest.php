@@ -7,11 +7,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
- * CronJob::minIntervalMinutes() — port of the `cron_min_freq` accumulation of
- * legacy validate_cron.inc.php:99-222 (spec 035 US3, research R7). Per field
- * the shortest gap between two runs (including the wrap-around) is converted
- * to minutes and kept only while it stays inside the field's own range; the
- * job's interval is the smallest kept value.
+ * CronJob::minIntervalMinutes() — port of ISPConfig 3.4
+ * validate_cron::min_interval: the shortest time between two runs, from the
+ * run times of a day and the days the job runs on.
  */
 class CronScheduleIntervalTest extends TestCase
 {
@@ -38,8 +36,21 @@ class CronScheduleIntervalTest extends TestCase
             'uneven list' => [['0,50', '*', '*', '*', '*'], 10],
             // weekdays only: run_wday 1-5 leaves a 1-day gap
             'weekdays' => [['0', '3', '*', '*', '1-5'], 1440],
-            // @reboot is accepted in run_month and contributes nothing
-            'reboot month' => [['0', '3', '*', '@reboot', '*'], 1440],
+            // @reboot runs once per boot: no interval
+            'reboot month' => [['0', '3', '*', '@reboot', '*'], null],
+            // ISPConfig 3.4 min_interval: the last run of a day against the first run of the next day
+            'late and early hour' => [['0', '1,23', '*', '*', '*'], 120],
+            'office hours' => [['*/15', '9-17', '*', '*', '*'], 15],
+            'evening and morning' => [['30', '22', '*', '*', '*'], 1440],
+            // day of month OR day of week when both are restricted: a Monday before the 1st runs on both days
+            'first of month or monday' => [['0', '0', '1', '*', '1'], 1440],
+            'mondays' => [['0', '0', '*', '*', '1'], 10080],
+            'sunday as 7' => [['0', '0', '*', '*', '0,7'], 10080],
+            // the 31st: July and August are the closest months
+            'thirty first' => [['0', '0', '31', '*', '*'], 44640],
+            'yearly' => [['0', '0', '1', '1', '*'], 525600],
+            // the 30th of February never comes
+            'never' => [['0', '0', '30', '2', '*'], null],
         ];
     }
 

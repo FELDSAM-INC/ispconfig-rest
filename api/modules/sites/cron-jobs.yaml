@@ -76,7 +76,9 @@
       ### Plan rules for client and reseller keys (spec 035, legacy `cron_edit.php` onInsertSave/onUpdateSave)
       - A schedule that runs more often than `limit_cron_frequency` is refused with 403 `limit-reached`
         (`limit.name = limit_cron_frequency`, `max` the plan's minimum interval, `used` the job's own shortest
-        interval in minutes). Values of 0 and 1 never refuse a schedule.
+        interval in minutes). Values of 0 and 1 never refuse a schedule. The shortest interval is the one of
+        ISPConfig 3.4 `validate_cron::min_interval`: from the run times of a day and the days the job runs on (day of
+        month or day of week when both are restricted, as cron does); `@reboot` has none.
       - When `limit_cron_type` is `url`, a command that is not an `http(s)://` address is refused with 403
         `feature-not-allowed` (`feature: limit_cron_type`).
       - Nothing is journaled by either refusal. Admin keys are not limited. The account's allowed kinds and shortest

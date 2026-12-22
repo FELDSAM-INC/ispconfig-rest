@@ -83,6 +83,10 @@ the HTTP API remains under `/api/v1`.
   - content filter patterns and data (admin) are one line, relay recipients (admin) are one address or `@domain` with
     the access `OK`, and custom rules (admin) take no control characters other than tab and line breaks. A stored
     value sent back unchanged is kept.
+- Cron jobs: the shortest interval that `limit_cron_frequency` limits is the one of ISPConfig 3.4
+  (`validate_cron::min_interval`), from the run times of a day and the days the job runs on. Before, `0 0 1 * 1` (the
+  1st of the month or every Monday, which runs on two days in a row) passed a weekly limit, and a job every Monday
+  counted as daily.
 
 ### Upgrade notes
 
