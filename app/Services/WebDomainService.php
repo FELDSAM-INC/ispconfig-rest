@@ -335,33 +335,42 @@ class WebDomainService
      * sites_web_vhost_domain_plugin::sites_web_vhost_domain_client_change): FTP,
      * WebDAV and shell users, cron jobs, protected folders and their users,
      * child domains, databases and their users get the website's owner, so the
-     * previous owner keeps no access to them. The files stay in place.
+     * previous owner keeps no access to them; the records of its vhost
+     * subdomains and vhost aliases too. A database user that a database of
+     * another website still uses stays with its owner. The files stay in place.
      */
     private function moveRecordsToOwner(WebDomain $domain): void
     {
-        $id = (int) $domain->getKey();
         $owner = ['sys_userid' => (int) $domain->getAttribute('sys_userid'), 'sys_groupid' => (int) $domain->getAttribute('sys_groupid')];
+        $sites = DB::table('web_domain')->where('parent_domain_id', (int) $domain->getKey())->pluck('domain_id')
+            ->map(fn ($id): int => (int) $id)->prepend((int) $domain->getKey())->unique()->values()->all();
         $children = [
             'ftp_user' => 'ftp_user_id', 'webdav_user' => 'webdav_user_id', 'web_folder' => 'web_folder_id',
             'shell_user' => 'shell_user_id', 'cron' => 'id', 'web_domain' => 'domain_id', 'web_database' => 'database_id',
         ];
 
         foreach ($children as $table => $key) {
-            foreach (DB::table($table)->where('parent_domain_id', $id)->pluck($key) as $childId) {
+            foreach (DB::table($table)->whereIn('parent_domain_id', $sites)->pluck($key) as $childId) {
                 $this->datalog->updateRecord($table, $key, (int) $childId, $owner);
             }
         }
 
-        $folders = DB::table('web_folder')->where('parent_domain_id', $id)->pluck('web_folder_id');
+        $folders = DB::table('web_folder')->whereIn('parent_domain_id', $sites)->pluck('web_folder_id');
         foreach (DB::table('web_folder_user')->whereIn('web_folder_id', $folders)->pluck('web_folder_user_id') as $userId) {
             $this->datalog->updateRecord('web_folder_user', 'web_folder_user_id', (int) $userId, $owner);
         }
 
-        $databases = DB::table('web_database')->where('parent_domain_id', $id)->get(['database_user_id', 'database_ro_user_id']);
+        $databases = DB::table('web_database')->whereIn('parent_domain_id', $sites)->get(['database_user_id', 'database_ro_user_id']);
         $users = $databases->pluck('database_user_id')->merge($databases->pluck('database_ro_user_id'))
             ->map(fn ($userId): int => (int) $userId)->filter(fn (int $userId): bool => $userId > 0)->unique();
         foreach ($users as $userId) {
-            $this->datalog->updateRecord('web_database_user', 'database_user_id', $userId, $owner);
+            $shared = DB::table('web_database')
+                ->whereNotIn('parent_domain_id', $sites)
+                ->where(fn ($query) => $query->where('database_user_id', $userId)->orWhere('database_ro_user_id', $userId))
+                ->exists();
+            if (! $shared) {
+                $this->datalog->updateRecord('web_database_user', 'database_user_id', $userId, $owner);
+            }
         }
     }
 

@@ -12,8 +12,9 @@ the HTTP API remains under `/api/v1`.
   - Transports: only for the key's own domains (mail domain, website, DNS zone or client domain) and the names below
     them; the next hop of smtp, uucp and slow is a host, `[host]` or `[IPv6 address]` with an optional port; other
     types than error and null (`:`) are admin-only. Before, a client key could send `gmail.com` to its own server.
-  - Access rules: only email addresses of the key's own mail domains on the rule's server, with `OK` (whitelist) or
-    `REJECT` (blacklist), types recipient and sender, and no new sender whitelist entries. Before, a client key could
+  - Access rules: only email addresses of the key's own mail domains (of its groups, not merely readable) on the
+    rule's server, with `OK` (whitelist) or `REJECT` (blacklist), types recipient and sender, and no new or changed
+    sender whitelist entries. Before, a client key could
     redirect or accept the mail of any address.
   - Per-domain relay settings: only with the client limit `limit_relayhost` and the system setting "show per domain
     relay options"; otherwise ignored, as in the panel.
@@ -24,12 +25,13 @@ the HTTP API remains under `/api/v1`.
   customer's zone, a name below it (`shop.example.com` next to another customer's `example.com`, which our name
   servers would answer from) or above it, nor the server's own zones (`localhost`, the 0, 127 and 255 `in-addr.arpa`
   zones, the IPv6 loopback zone) or `in-addr.arpa`, `ip6.arpa` and one label below them (ISPConfig 3.4
-  `validate_zone_owner`). With the domain module only the server's own zones are refused. The same holds for the zone
-  wizard and the zone of an alias domain. A zone keeps the name it has.
+  `validate_zone_owner`). With the domain module, the reverse zones are allowed, but the zones of other customers stay
+  refused: ISPConfig leaves them to the domain module, whose form offers only the user's domains, while the API takes
+  any name. The same holds for the zone wizard and the zone of an alias domain. A zone keeps the name it has.
 - Websites, alias domains and subdomains (ISPConfig 3.4 `validate_domain`):
-  - a client or reseller key can no longer use the name of another customer's website or a name below it (without
-    the domain module), nor the host name of a server, whose certificate is the server's own; a website keeps the name
-    it has;
+  - a client or reseller key can no longer use the name of another customer's website or a name below it (also with
+    the domain module, as for zones), nor the host name of a server, whose certificate is the server's own; a website
+    keeps the name it has;
   - names have no empty label (`a..b.test`, `.b.test`);
   - the redirect target follows the 3.4 regex for every key, so the query and fragment of a URL can no longer carry
     spaces, quotes or other vhost syntax, and a proxy target has no `..` segment; `allow_override` is a list of
@@ -46,8 +48,10 @@ the HTTP API remains under `/api/v1`.
 - Websites: an update can no longer change the type (an alias turned into a website left the alias limit for the
   website limit), give a website a parent or move a vhost child to a parent on another server. Only an admin key
   moves a website to another client (`sys_groupid`), and its FTP, WebDAV and shell users, cron jobs, protected folders
-  and their users, child domains, databases and database users now move with it (ISPConfig 3.4). Before, the previous
-  owner kept them and with them access to the moved website. Sending the stored values is accepted.
+  and their users, child domains, databases and database users now move with it (ISPConfig 3.4), also those of its
+  vhost subdomains and vhost aliases. A database user that a database of another website still uses stays with its
+  owner. Before, the previous owner kept them and with them access to the moved website. Sending the stored values is
+  accepted.
 - Domain module: a reseller key can no longer register the name of another customer's domain, zone, website or mail
   domain, a name below it or above it, nor a shared reverse zone, and cannot rename a domain (ISPConfig 3.4). A domain
   in use by a zone, mail domain or website is not deleted (409). Domain services refuse a domain below a domain of

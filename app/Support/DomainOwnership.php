@@ -99,8 +99,9 @@ class DomainOwnership
 
     /**
      * A client or reseller may not use the zones the distributions define for the server itself (localhost,
-     * loopback, 0, 255) and, without the domain module, in-addr.arpa, ip6.arpa and one label below them, or the
-     * name of a primary or secondary zone of another owner, a name below it or above it.
+     * loopback, 0, 255), without the domain module in-addr.arpa, ip6.arpa and one label below them, and the name of
+     * a primary or secondary zone of another owner, a name below it or above it (ISPConfig skips this last check with
+     * the domain module, whose form offers only the user's own domains; the API takes any name).
      */
     public function zoneOfOtherOwner(AuthScope $scope, string $origin): bool
     {
@@ -114,11 +115,9 @@ class DomainOwnership
             return true;
         }
 
-        if ($this->usesDomainModule()) {
-            return false;
-        }
-
-        if (preg_match('/^([^.]+\.)?(in-addr|ip6)\.arpa$/D', $name) === 1) {
+        // ISPConfig leaves the rest to the domain module, whose form offers only the user's domains; the API takes any
+        // name, so the zones of other owners stay refused with the domain module too.
+        if (! $this->usesDomainModule() && preg_match('/^([^.]+\.)?(in-addr|ip6)\.arpa$/D', $name) === 1) {
             return true;
         }
 
@@ -138,12 +137,13 @@ class DomainOwnership
     }
 
     /**
-     * Without the domain module, a client or reseller may not use the name of a website or child domain of another
-     * owner, or a name below it (a leading *. is ignored on both sides).
+     * A client or reseller may not use the name of a website or child domain of another owner, or a name below it
+     * (a leading *. is ignored on both sides). ISPConfig skips this with the domain module, whose form offers only
+     * the user's own domains; the API takes any name, so it checks with the domain module too.
      */
     public function websiteOfOtherOwner(AuthScope $scope, string $domain): bool
     {
-        if ($scope->isAdmin || $this->usesDomainModule()) {
+        if ($scope->isAdmin) {
             return false;
         }
 

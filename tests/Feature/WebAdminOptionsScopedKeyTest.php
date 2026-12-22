@@ -300,6 +300,14 @@ class WebAdminOptionsScopedKeyTest extends TestCase
         $this->postJson('/api/v1/sites/web-domains', ['domain' => 'shop.b-shop.test', 'server_id' => 1], $this->tenantHeaders('admin'))->assertStatus(201);
     }
 
+    public function test_website_names_of_other_customers_stay_refused_with_the_domain_module(): void
+    {
+        $this->seedVhost('clientB', ['domain' => 'b-shop.test']);
+        DB::table('sys_ini')->where('sysini_id', 1)->update(['config' => "[domains]\nuse_domain_module=y\n[sites]\nreseller_can_use_options=n\n"]);
+
+        $this->assertFieldError($this->postJson('/api/v1/sites/web-domains', ['domain' => 'pay.b-shop.test'], $this->tenantHeaders('clientA')), 'domain');
+    }
+
     public function test_ssl_tab_fields_require_the_ssl_option(): void
     {
         $site = $this->seedVhost('clientA');

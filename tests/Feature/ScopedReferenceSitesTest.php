@@ -81,6 +81,28 @@ class ScopedReferenceSitesTest extends TestCase
         $this->getJson("/api/v1/sites/ftp-users/{$ftp}", $this->tenantHeaders('clientA'))->assertNotFound();
     }
 
+    public function test_a_moved_website_takes_the_records_of_its_vhost_children_but_no_shared_database_user(): void
+    {
+        $site = $this->vhost['clientA'];
+        $child = (int) DB::table('web_domain')->insertGetId($this->ownedBy('clientA', [
+            'server_id' => 1, 'domain' => 'blog.a-site.test', 'type' => 'vhostsubdomain', 'parent_domain_id' => $site, 'active' => 'y',
+        ]), 'domain_id');
+        $childFtp = (int) DB::table('ftp_user')->insertGetId($this->ownedBy('clientA', ['server_id' => 1, 'parent_domain_id' => $child, 'username' => 'ablog']), 'ftp_user_id');
+        $other = (int) DB::table('web_domain')->insertGetId($this->ownedBy('clientA', [
+            'server_id' => 1, 'domain' => 'a-other.test', 'type' => 'vhost', 'active' => 'y',
+        ]), 'domain_id');
+        $shared = $this->dbUser['clientA'];
+        DB::table('web_database')->insert($this->ownedBy('clientA', ['server_id' => 1, 'parent_domain_id' => $site, 'database_name' => 'a_moved', 'database_user_id' => $shared]));
+        DB::table('web_database')->insert($this->ownedBy('clientA', ['server_id' => 1, 'parent_domain_id' => $other, 'database_name' => 'a_stays', 'database_ro_user_id' => $shared]));
+
+        $this->putJson("/api/v1/sites/web-domains/{$site}", ['sys_groupid' => $this->tenant('clientB')['groupid']], $this->tenantHeaders('admin'))->assertOk();
+
+        $this->assertDatabaseHas('ftp_user', ['ftp_user_id' => $childFtp, 'sys_groupid' => $this->tenant('clientB')['groupid']]);
+        $this->assertDatabaseHas('web_database', ['database_name' => 'a_moved', 'sys_groupid' => $this->tenant('clientB')['groupid']]);
+        // The user of a database that stays with the previous owner stays too.
+        $this->assertDatabaseHas('web_database_user', ['database_user_id' => $shared, 'sys_groupid' => $this->tenant('clientA')['groupid']]);
+    }
+
     public function test_website_type_and_parent_follow_ispconfig_3_4(): void
     {
         DB::table('server')->insert(['server_id' => 2, 'server_name' => 'web2', 'web_server' => 1, 'db_server' => 0, 'mirror_server_id' => 0, 'active' => 1]);

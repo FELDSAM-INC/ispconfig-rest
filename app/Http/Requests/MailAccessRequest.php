@@ -112,8 +112,9 @@ abstract class MailAccessRequest extends FormRequest
                 $validator->errors()->add('access', 'The access value must be OK (whitelist) or REJECT (blacklist).');
             }
 
+            // A stored sender whitelist entry stays as it is; its address cannot be changed either.
             if ($type === 'sender' && $access === 'OK'
-                && ! ($this->storedValue('type') === 'sender' && $this->storedValue('access') === 'OK')) {
+                && ! ($this->storedValue('type') === 'sender' && $this->storedValue('access') === 'OK' && $this->storedValue('source') === $source)) {
                 $validator->errors()->add('type', 'Sender whitelist entries can only be added by the administrator.');
             }
 
@@ -123,8 +124,10 @@ abstract class MailAccessRequest extends FormRequest
                 return;
             }
 
+            // A mail domain of the key's groups (read access alone, e.g. world-read, is not ownership).
             $domain = substr($source, strrpos($source, '@') + 1);
-            $own = $scope->applyReadPredicate(DB::table('mail_domain'), 'r')
+            $own = DB::table('mail_domain')
+                ->whereIn('sys_groupid', $scope->groupIds)
                 ->where('domain', $domain)
                 ->where('server_id', $serverId)
                 ->exists();

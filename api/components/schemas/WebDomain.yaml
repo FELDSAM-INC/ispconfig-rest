@@ -91,8 +91,8 @@ properties:
       - Must pass the legacy `validate_domain` check for the domain type
       - Unique per (`server_id`, `ip_address`, `domain`) — database unique key
       - Labels of letters, digits, `_` and `-`, no empty label (ISPConfig 3.4)
-      - Client and reseller keys: not the name of another owner's website or a name below it
-        (without the domain module), not the host name of a server; a website keeps the name it has
+      - Client and reseller keys: not the name of another owner's website or a name below it,
+        not the host name of a server; a website keeps the name it has
       - Not on the domain blacklist or below an entry of it, for every key (see README)
 
       Client keys (not resellers): cannot be changed on an existing website of type `vhost` (spec 020).

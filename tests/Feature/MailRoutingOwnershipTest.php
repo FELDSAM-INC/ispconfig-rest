@@ -162,6 +162,12 @@ class MailRoutingOwnershipTest extends TestCase
             ->assertStatus(422)
             ->assertJsonPath('errors.type.0', 'Sender whitelist entries can only be added by the administrator.');
 
+        // Read access to another customer's mail domain (world-read) is not ownership.
+        DB::table('mail_domain')->where('domain', 'b-mail.test')->update(['sys_perm_other' => 'r']);
+        $this->accessRule(['source' => 'ceo@b-mail.test', 'access' => 'REJECT'])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.source.0', 'Invalid address: you have no permission for this domain.');
+
         $this->accessRule(['source' => 'spam@a-mail.test', 'access' => 'REJECT'])->assertStatus(201);
         $this->accessRule(['source' => 'boss@a-mail.test', 'access' => 'OK'])->assertStatus(201);
         $this->accessRule(['source' => 'spammer@a-mail.test', 'type' => 'sender', 'access' => 'REJECT'])->assertStatus(201);
@@ -196,8 +202,12 @@ class MailRoutingOwnershipTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors(['access', 'source']);
 
-        // A stored sender whitelist entry keeps its type.
+        // A stored sender whitelist entry keeps its type, and its address.
         $this->putJson("/api/v1/mail/access-rules/{$sender}", ['active' => false], $this->tenantHeaders('clientA'))->assertOk();
+        $this->putJson("/api/v1/mail/access-rules/{$sender}", ['source' => 'other@a-mail.test'], $this->tenantHeaders('clientA'))
+            ->assertStatus(422)
+            ->assertJsonPath('errors.type.0', 'Sender whitelist entries can only be added by the administrator.');
+        $this->putJson("/api/v1/mail/access-rules/{$sender}", ['source' => 'other@a-mail.test'], $this->tenantHeaders('admin'))->assertOk();
     }
 
     public function test_spam_filter_lists_take_one_word_addresses_of_the_keys_own_users(): void

@@ -134,12 +134,15 @@ class ScopingDnsModuleTest extends TestCase
         $this->putJson("/api/v1/dns/soa/{$own}", ['origin' => 'eshop.test'], $this->tenantHeaders('reseller'))->assertOk();
     }
 
-    public function test_with_the_domain_module_only_the_servers_zones_are_reserved(): void
+    public function test_with_the_domain_module_zones_of_other_customers_stay_refused(): void
     {
+        // ISPConfig leaves this to the domain module, whose form offers only the user's domains; the API takes any name.
         $this->seedZone('clientB', 'b-zone.test.');
         DB::table('sys_ini')->insert(['sysini_id' => 1, 'config' => "[domains]\nuse_domain_module=y\n"]);
 
-        $this->createZone('shop.b-zone.test')->assertStatus(201);
+        foreach (['soa', 'slave'] as $kind) {
+            $this->createZone('shop.b-zone.test', 'clientA', $kind)->assertStatus(422)->assertJsonValidationErrors('origin');
+        }
         $this->createZone('10.in-addr.arpa')->assertStatus(201);
         $this->createZone('localhost.localdomain')->assertStatus(422)->assertJsonValidationErrors('origin');
     }

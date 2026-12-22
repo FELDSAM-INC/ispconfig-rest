@@ -55,8 +55,8 @@ properties:
       - Subdomains: submit the label only; the full domain is composed
         server-side and must be unique
       - Alias domains: submit the full domain name; must be unique
-      - Client and reseller keys: not the name of another owner's website or a name below it
-        (without the domain module), not the host name of a server (ISPConfig 3.4)
+      - Client and reseller keys: not the name of another owner's website or a name below it,
+        not the host name of a server (ISPConfig 3.4)
       - Lower-cased on save; IDN names converted to punycode (legacy
         `TOLOWER` + `IDNTOASCII` filters)
     example: "blog"
