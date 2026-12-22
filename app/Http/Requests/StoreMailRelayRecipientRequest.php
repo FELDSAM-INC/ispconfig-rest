@@ -15,8 +15,8 @@ class StoreMailRelayRecipientRequest extends MailRelayRecipientRequest
     {
         return [
             'server_id' => ['required', 'integer', $this->mailServerRule()],
-            'source' => ['required', 'string', 'max:255', 'regex:'.self::SOURCE_REGEX],
-            'access' => ['sometimes', 'string', 'max:255'],
+            'source' => ['required', 'string', 'max:255', 'regex:'.self::SOURCE_REGEX, 'regex:'.self::SOURCE_FORMAT],
+            'access' => ['sometimes', 'string', 'max:255', $this->accessRule()],
             'active' => ['sometimes', 'boolean'],
         ];
     }

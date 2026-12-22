@@ -26,15 +26,18 @@ properties:
 
   source:
     type: string
-    description: Recipient email address, domain (@domain.tld) or pattern allowed to relay
+    description: |
+      Recipient email address or domain (@domain.tld) allowed to relay. ISPConfig 3.4: one address or @domain,
+      without spaces, control characters, quotes or backslashes in the local part.
     example: user@example.com
     maxLength: 255
     x-db-field: source
-    pattern: '^[^@]+@[^@]+\.[^@]+$|^@[^@]+\.[^@]+$|^[^@]+$'
+    pattern: '^[^@\x00-\x20\x7F"\\]*@[A-Za-z0-9.-]{1,253}$'
 
   access:
     type: string
-    description: Postfix access(5) action for the recipient (legacy default 'OK')
+    description: |
+      Postfix access(5) action for the recipient: `OK` (ISPConfig 3.4). A stored value sent back unchanged is kept.
     example: OK
     default: OK
     maxLength: 255

@@ -13,7 +13,8 @@ use Illuminate\Foundation\Http\FormRequest;
  * Legacy parity (mail_user.tform.php autoresponder tab + mail_user_edit.php):
  * ISDATETIME with allowempty on both dates, validate_autoresponder::end_date
  * (end > start), dates cleared when the autoresponder is disabled (handled
- * in the controller).
+ * in the controller). The subject and text lose HTML tags and the subject its
+ * line breaks, as the panel's save filters do.
  */
 class UpdateMailUserAutoresponderRequest extends FormRequest
 {
@@ -27,6 +28,15 @@ class UpdateMailUserAutoresponderRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $input = $this->normalizeFlags(['autoresponder']);
+
+        // The panel's save filters (mail_user.tform.php STRIPTAGS, and STRIPNL for the subject): a line break in the
+        // subject would add lines to the mailbox's Sieve or maildrop script.
+        foreach (['autoresponder_subject', 'autoresponder_text'] as $field) {
+            if (is_string($value = $this->input($field))) {
+                $value = strip_tags((string) preg_replace('/<script[^>]*?>.*?<\/script>/is', '', $value));
+                $input[$field] = $field === 'autoresponder_subject' ? str_replace(["\n", "\r"], '', $value) : $value;
+            }
+        }
 
         if ($input !== []) {
             $this->merge($input);

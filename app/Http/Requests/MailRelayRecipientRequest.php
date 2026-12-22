@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\NormalizesMailInput;
 use App\Models\MailRelayRecipient;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -17,6 +18,9 @@ abstract class MailRelayRecipientRequest extends FormRequest
 
     /** Contract pattern: email, @domain.tld or bare pattern. */
     public const SOURCE_REGEX = '/^[^@]+@[^@]+\.[^@]+$|^@[^@]+\.[^@]+$|^[^@]+$/';
+
+    /** ISPConfig 3.4: one address or @domain for the Postfix relay recipient map. */
+    public const SOURCE_FORMAT = '/^[^@\x00-\x20\x7F"\\\\]*@[A-Za-z0-9.-]{1,253}$/D';
 
     public function authorize(): bool
     {
@@ -38,6 +42,18 @@ abstract class MailRelayRecipientRequest extends FormRequest
         if ($input !== []) {
             $this->merge($input);
         }
+    }
+
+    /** access is OK (ISPConfig 3.4); a stored value sent back unchanged is kept. */
+    protected function accessRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            $stored = $this->currentRelayRecipient()?->getRawOriginal()['access'] ?? null;
+
+            if ((string) $value !== (string) $stored && preg_match('/^OK$/Di', (string) $value) !== 1) {
+                $fail('The access must be OK.');
+            }
+        };
     }
 
     /**

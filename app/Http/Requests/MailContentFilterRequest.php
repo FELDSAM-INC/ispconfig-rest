@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\NormalizesMailInput;
 use App\Models\MailContentFilter;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -22,6 +23,21 @@ abstract class MailContentFilterRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    /**
+     * Pattern and data are one line without control characters (ISPConfig 3.4): a line break adds rules to the
+     * Postfix header and body checks. A stored value sent back unchanged is kept (keep_stored_values).
+     */
+    protected function oneLineRule(string $field): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($field): void {
+            $stored = $this->currentContentFilter()?->getRawOriginal()[$field] ?? null;
+
+            if (is_string($value) && $value !== (string) $stored && preg_match('/[\x00-\x1F\x7F]/', $value) === 1) {
+                $fail("The {$field} must be one line without control characters.");
+            }
+        };
     }
 
     protected function prepareForValidation(): void

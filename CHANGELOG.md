@@ -76,6 +76,13 @@ the HTTP API remains under `/api/v1`.
     domain are kept, as in the panel (before, an admin delete removed them);
   - a website or child domain: the protected folders of the child domains with their users, and the traffic
     statistics of the site and its child domains.
+- Mail values that the server writes into scripts and maps follow ISPConfig 3.4:
+  - the autoresponder subject loses line breaks and the subject and text lose HTML tags, as the panel's save filters
+    do (before, a line break added lines to the mailbox's Sieve or maildrop script);
+  - a filter's target folder is a relative path without empty, `.` or `..` segments;
+  - content filter patterns and data (admin) are one line, relay recipients (admin) are one address or `@domain` with
+    the access `OK`, and custom rules (admin) take no control characters other than tab and line breaks. A stored
+    value sent back unchanged is kept.
 
 ### Upgrade notes
 

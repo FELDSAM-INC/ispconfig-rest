@@ -76,7 +76,9 @@ properties:
     type: string
     description: |
       Target of the action (e.g. folder name for `move`).
-      Validated with the legacy pattern below (max 100 characters).
+      Validated with the legacy pattern below (max 100 characters) and, as in
+      ISPConfig 3.4, a relative folder path without empty, `.` or `..`
+      segments.
     example: "Junk"
     maxLength: 100
     pattern: "^[\\p{Latin}0-9\\.\\'\\-\\_\\ \\&\\/]{0,100}$"

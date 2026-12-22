@@ -55,6 +55,7 @@ properties:
       server's `mail_filter_syntax` setting). Note: the blocks between
       `### BEGIN FILTER_ID:<id>` and `### END FILTER_ID:<id>` are generated
       from the `/mail/users/{id}/filters` rules and are rewritten automatically.
+      No control characters other than tab and line breaks (ISPConfig 3.4).
     example: |
       if header :contains "X-Spam-Flag" "YES" {
         fileinto "Junk";

@@ -40,14 +40,18 @@ properties:
 
   pattern:
     type: string
-    description: Pattern (regexp) to match in the email content
+    description: |
+      Pattern (regexp) to match in the email content. One line without control characters (ISPConfig 3.4); a stored
+      value sent back unchanged is kept.
     maxLength: 255
     example: "/^X-Spam-Flag: YES/"
     x-db-field: pattern
 
   data:
     type: string
-    description: Additional data for the filter action (used with actions like REPLACE, REDIRECT or PREPEND)
+    description: |
+      Additional data for the filter action (used with actions like REPLACE, REDIRECT or PREPEND). One line without
+      control characters (ISPConfig 3.4); a stored value sent back unchanged is kept.
     maxLength: 255
     example: "X-Spam-Status: Yes, score=10.0"
     x-db-field: data

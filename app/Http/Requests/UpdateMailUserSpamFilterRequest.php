@@ -65,7 +65,7 @@ class UpdateMailUserSpamFilterRequest extends FormRequest
             'move_junk' => ['sometimes', 'string', Rule::in(['y', 'a', 'n'])],
             'purge_trash_days' => ['sometimes', 'integer', 'min:0'],
             'purge_junk_days' => ['sometimes', 'integer', 'min:0'],
-            'custom_mailfilter' => ['sometimes', 'nullable', 'string'],
+            'custom_mailfilter' => ['sometimes', 'nullable', 'string', 'regex:/^[^\x00-\x08\x0B\x0C\x0E-\x1F\x7F]*$/D'],
             'policy_id' => $this->spamfilterPolicyRules(),
         ];
     }

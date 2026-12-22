@@ -21,8 +21,8 @@ class UpdateMailContentFilterRequest extends MailContentFilterRequest
         return [
             'server_id' => ['sometimes', 'integer', $this->immutableAttributeRule($current, 'server_id', 'server')],
             'type' => ['sometimes', 'string', Rule::in(self::TYPES)],
-            'pattern' => ['sometimes', 'string', 'max:255'],
-            'data' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'pattern' => ['sometimes', 'string', 'max:255', $this->oneLineRule('pattern')],
+            'data' => ['sometimes', 'nullable', 'string', 'max:255', $this->oneLineRule('data')],
             'action' => ['sometimes', 'string', Rule::in(self::ACTIONS)],
             'active' => ['sometimes', 'boolean'],
         ];

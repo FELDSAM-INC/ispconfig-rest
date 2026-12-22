@@ -20,7 +20,7 @@ class UpdateMailRelayRecipientRequest extends MailRelayRecipientRequest
         return [
             'server_id' => ['sometimes', 'integer', $this->immutableAttributeRule($current, 'server_id', 'server')],
             'source' => ['sometimes', 'string', $this->immutableAttributeRule($current, 'source', 'source')],
-            'access' => ['sometimes', 'string', 'max:255'],
+            'access' => ['sometimes', 'string', 'max:255', $this->accessRule()],
             'active' => ['sometimes', 'boolean'],
         ];
     }

@@ -14,7 +14,8 @@ use Illuminate\Validation\Rule;
  * source_code/interface/web/mail/form/mail_user_filter.tform.php).
  *
  * The enums are the values legacy STORES (Subject/From/... — not UI language
- * keys, C-2 resolution); target uses the legacy unicode pattern.
+ * keys, C-2 resolution); target uses the legacy unicode pattern and, as in
+ * ISPConfig 3.4, is a relative folder path without empty, "." or ".." segments.
  *
  * `op=regex` searchterms must compile as POSIX ERE (spec 013 FR-019) — a
  * documented stricter-than-legacy deviation: 3.3.1p1 has no compile check
@@ -25,6 +26,9 @@ abstract class MailUserFilterRequest extends FormRequest
 {
     use NormalizesMailInput;
     use ValidatesPosixEre;
+
+    /** A target folder with an empty, "." or ".." segment (ISPConfig 3.4: a relative folder path). */
+    public const TARGET_SEGMENTS = '/^(?!$)(?:.*\/)?\.{0,2}(?:\/|$)/D';
 
     public function authorize(): bool
     {
@@ -61,7 +65,7 @@ abstract class MailUserFilterRequest extends FormRequest
             'op' => [$presence, 'string', Rule::in(['contains', 'is', 'begins', 'ends', 'regex', 'localpart', 'domain']), $this->regexOpCompileRule()],
             'searchterm' => [$presence, 'string', 'max:255', 'not_regex:/[\x00\r\n]/', $this->regexOpCompileRule()],
             'action' => [$presence, 'string', Rule::in(['move', 'delete', 'keep', 'reject'])],
-            'target' => ['sometimes', 'nullable', 'string', 'max:100', "regex:/^[\\p{Latin}0-9\\.\\'\\-\\_\\ \\&\\/]{0,100}$/u"],
+            'target' => ['sometimes', 'nullable', 'string', 'max:100', "regex:/^[\\p{Latin}0-9\\.\\'\\-\\_\\ \\&\\/]{0,100}$/u", 'not_regex:'.self::TARGET_SEGMENTS],
             'active' => ['sometimes', 'boolean'],
         ];
     }

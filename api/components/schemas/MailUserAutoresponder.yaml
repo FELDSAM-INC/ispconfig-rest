@@ -53,14 +53,16 @@ properties:
     type: string
     maxLength: 255
     default: "Out of office reply"
-    description: Subject of the autoresponder email
+    description: |
+      Subject of the autoresponder email. HTML tags and line breaks are
+      removed on save, as the panel does.
     example: "Out of office reply"
     x-db-field: autoresponder_subject
 
   autoresponder_text:
     type: string
     nullable: true
-    description: Body of the autoresponder email
+    description: Body of the autoresponder email. HTML tags are removed on save, as the panel does.
     example: |
       Thank you for your email. I am currently out of the office and will return on June 15th, 2025.
       For urgent matters, please contact support@example.com.

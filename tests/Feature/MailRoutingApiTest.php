@@ -129,7 +129,7 @@ class MailRoutingApiTest extends MailCompletionApiTestCase
         $this->runCrudLifecycle(
             '/api/v1/mail/relay-recipients',
             ['server_id' => 1, 'source' => 'user@relay.tld'],
-            ['access' => 'REJECT'],
+            ['active' => false],
             'mail_relay_recipient',
             'relay_recipient_id'
         );
