@@ -74,8 +74,8 @@
 
       Client and reseller keys are limited to what the account's plan allows (spec 020): options the plan
       does not include (`ssl`, `ssl_letsencrypt`, `cgi`, `ssi`, `perl`, `ruby`, `python`, `errordocs`, wildcard
-      `subdomain`, `directive_snippets_id`) and switching off a forced `suexec` are refused with 422 and are
-      switched off (suEXEC on) on every save; `php` must be an allowed PHP mode and `server_php_id` a usable
+      `subdomain`, `directive_snippets_id`) and switching off a forced `suexec` are refused with 422; a new
+      website gets them switched off, an update keeps their stored values (ISPConfig 3.4), suEXEC is switched on; `php` must be an allowed PHP mode and `server_php_id` a usable
       PHP version of the website's server (the first usable version is used when the server hides the default
       version and none is given); Options-tab settings cannot change unless resellers may use the Options tab;
       SSL certificate fields cannot change without SSL in the plan; plain client keys cannot change `domain`,
@@ -203,6 +203,17 @@
 
       Updates an existing web domain. Only include the fields you want to
       change; omitted fields remain unchanged.
+
+      ### Follow-ups (ISPConfig 3.4)
+      - A renamed website renames its subdomains, vhost subdomains and vhost
+        aliases below the old name, its SSL domain and the name in its
+        open_basedir; the traffic statistics move to the new names.
+      - A changed backup interval or number of copies goes to the website's
+        databases (also through `backup-settings`), a changed address to its
+        vhost subdomains and aliases, a changed PHP version writes its active
+        shell users and cron jobs with placeholders again.
+      - An empty `allow_override` or `php_open_basedir` gets the server's
+        default.
 
       ### Immutable fields (legacy parity)
       - `server_id` cannot be changed

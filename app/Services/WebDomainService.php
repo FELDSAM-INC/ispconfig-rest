@@ -214,17 +214,7 @@ class WebDomainService
                 ->where('groupid', (int) $record['sys_groupid'])
                 ->value('client_id');
 
-            $documentRoot = (string) ($webConfig['website_path'] ?? '');
-            $documentRoot = str_replace('[website_id]', (string) $id, $documentRoot);
-            $documentRoot = str_replace('[website_idhash_1]', $this->idHash($id, 1), $documentRoot);
-            $documentRoot = str_replace('[website_idhash_2]', $this->idHash($id, 2), $documentRoot);
-            $documentRoot = str_replace('[website_idhash_3]', $this->idHash($id, 3), $documentRoot);
-            $documentRoot = str_replace('[website_idhash_4]', $this->idHash($id, 4), $documentRoot);
-            $documentRoot = str_replace('[client_id]', (string) $clientId, $documentRoot);
-            $documentRoot = str_replace('[client_idhash_1]', $this->idHash($clientId, 1), $documentRoot);
-            $documentRoot = str_replace('[client_idhash_2]', $this->idHash($clientId, 2), $documentRoot);
-            $documentRoot = str_replace('[client_idhash_3]', $this->idHash($clientId, 3), $documentRoot);
-            $documentRoot = str_replace('[client_idhash_4]', $this->idHash($clientId, 4), $documentRoot);
+            $documentRoot = $this->documentRoot($webConfig, $id, $clientId);
 
             $basedir = (string) ($webConfig['php_open_basedir'] ?? '');
             $basedir = str_replace('[website_path]', $documentRoot, $basedir);
@@ -333,13 +323,195 @@ class WebDomainService
         }
         $this->runConfigDependentChecks($domain->getAttributes(), (int) $domain->getKey());
         $domain->setAttribute('server_php_id', $this->resolveServerPhpId($domain->getAttributes()));
+        $old = $domain->getRawOriginal();
+        $this->applyUpdateDerivations($domain, $old, $ownerChanged);
         $domain->save();
+        $this->updateDependentRecords($domain, $old);
         if ($ownerChanged) {
-            $this->moveRecordsToOwner($domain);
+            $this->moveRecordsToOwner($domain, $old);
         }
         $this->hooks->runSaved($domain, $fields, 'update');
 
         return $domain->refresh();
+    }
+
+    /**
+     * The values a website update derives before it is saved, so its datalog entry carries them (ISPConfig 3.4
+     * sites_web_vhost_domain_plugin on_after_update):
+     *
+     *  - a website moved to another client gets the client's group, the document root of the server's
+     *    `website_path` for the client, and its open_basedir paths below the old document root move along; the server
+     *    then moves the files. Before, the files stayed in the previous client's group, readable for its websites;
+     *  - a renamed website renames its SSL domain and the name in its open_basedir;
+     *  - an empty AllowOverride gets the server's default, an empty open_basedir the server's template.
+     *
+     * @param  array<string, mixed>  $old  the stored row
+     */
+    private function applyUpdateDerivations(WebDomain $domain, array $old, bool $ownerChanged): void
+    {
+        if (! $domain->isDirty()) {
+            return; // an update without changes writes nothing (legacy datalog suppression)
+        }
+
+        $attributes = $domain->getAttributes();
+        $id = (int) $domain->getKey();
+        $webConfig = $this->config->serverConfig((int) ($attributes['server_id'] ?? 0), 'web');
+        $name = (string) ($attributes['domain'] ?? '');
+        $oldName = (string) ($old['domain'] ?? '');
+        $basedir = (string) ($attributes['php_open_basedir'] ?? '');
+
+        if ($ownerChanged && ($attributes['type'] ?? 'vhost') === 'vhost') {
+            $clientId = (int) DB::table('sys_group')->where('groupid', (int) $attributes['sys_groupid'])->value('client_id');
+            $root = $this->documentRoot($webConfig, $id, $clientId);
+            $domain->setAttribute('system_user', 'web'.$id);
+            $domain->setAttribute('system_group', 'client'.$clientId);
+            $domain->setAttribute('document_root', $root);
+            if ($basedir !== '') {
+                $basedir = $this->moveDocumentRootList($basedir, (string) ($old['document_root'] ?? ''), $root);
+            }
+        }
+
+        if ($name !== '' && $oldName !== '' && $name !== $oldName) {
+            $sslDomain = (string) ($attributes['ssl_domain'] ?? '');
+            if ($sslDomain !== '') {
+                $domain->setAttribute('ssl_domain', str_replace($oldName, $name, $sslDomain));
+            }
+            $basedir = str_replace($oldName, $name, $basedir);
+        }
+
+        if ($basedir === '') {
+            $basedir = str_replace('[website_path]', (string) $domain->getAttribute('document_root'), (string) ($webConfig['php_open_basedir'] ?? ''));
+            $basedir = str_replace('[website_domain]', $name, $basedir);
+        }
+        $domain->setAttribute('php_open_basedir', $basedir);
+
+        if ((string) ($attributes['allow_override'] ?? '') === '' && ($webConfig['htaccess_allow_override'] ?? '') !== '') {
+            $domain->setAttribute('allow_override', $webConfig['htaccess_allow_override']);
+        }
+    }
+
+    /**
+     * The records that follow a website update (ISPConfig 3.4 sites_web_vhost_domain_plugin and
+     * web_vhost_domain_edit.php onAfterDatalogSave), datalogged after the website:
+     *
+     *  - a renamed website renames its subdomains, vhost subdomains and vhost aliases below the old name, and the
+     *    traffic statistics move to the new names;
+     *  - a changed backup interval or number of copies goes to the website's databases;
+     *  - a changed address goes to its vhost subdomains and vhost aliases;
+     *  - a changed PHP version writes the active shell users and the active cron jobs with placeholders again, so
+     *    the server gives them the new PHP (#7123).
+     *
+     * @param  array<string, mixed>  $old  the row before the update
+     */
+    private function updateDependentRecords(WebDomain $domain, array $old): void
+    {
+        $id = (int) $domain->getKey();
+        $new = $domain->getAttributes();
+        $name = (string) ($new['domain'] ?? '');
+        $oldName = (string) ($old['domain'] ?? '');
+
+        if ($name !== '' && $oldName !== '' && $name !== $oldName) {
+            $this->renameWebTraffic($oldName, $name);
+            $children = DB::table('web_domain')->whereIn('type', ['subdomain', 'vhostsubdomain', 'vhostalias'])
+                ->where('parent_domain_id', $id)->where('domain', 'like', '%.'.$oldName)->get(['domain_id', 'domain']);
+            foreach ($children as $child) {
+                $renamed = substr((string) $child->domain, 0, -strlen($oldName)).$name;
+                $this->datalog->updateRecord('web_domain', 'domain_id', (int) $child->domain_id, ['domain' => $renamed]);
+                $this->renameWebTraffic((string) $child->domain, $renamed);
+            }
+        }
+
+        $this->propagateBackupSettings($id, $old, $new);
+
+        if ((string) ($new['ip_address'] ?? '') !== (string) ($old['ip_address'] ?? '')
+            || (string) ($new['ipv6_address'] ?? '') !== (string) ($old['ipv6_address'] ?? '')) {
+            $children = DB::table('web_domain')->whereIn('type', ['vhostsubdomain', 'vhostalias'])->where('parent_domain_id', $id)->pluck('domain_id');
+            foreach ($children as $childId) {
+                $this->datalog->updateRecord('web_domain', 'domain_id', (int) $childId, [
+                    'ip_address' => $new['ip_address'] ?? null, 'ipv6_address' => $new['ipv6_address'] ?? null,
+                ]);
+            }
+        }
+
+        if ((int) ($new['server_php_id'] ?? 0) !== (int) ($old['server_php_id'] ?? 0)) {
+            $crons = DB::table('cron')->where('parent_domain_id', $id)->where('active', 'y')->get(['id', 'command']);
+            foreach ($crons as $cron) {
+                if (preg_match('/([\{][a-zA-Z_\-0-9]+[\}]|[\[][a-zA-Z_\-0-9]+[\]])/', (string) $cron->command) === 1) {
+                    $this->datalog->updateRecord('cron', 'id', (int) $cron->id, [], true);
+                }
+            }
+            foreach (DB::table('shell_user')->where('parent_domain_id', $id)->where('active', 'y')->pluck('shell_user_id') as $shellId) {
+                $this->datalog->updateRecord('shell_user', 'shell_user_id', (int) $shellId, [], true);
+            }
+        }
+    }
+
+    /**
+     * A changed backup interval or number of copies of a website goes to its databases (ISPConfig 3.4
+     * sites_web_vhost_domain_plugin), also from the backup settings endpoint.
+     *
+     * @param  array<string, mixed>  $old
+     * @param  array<string, mixed>  $new
+     */
+    public function propagateBackupSettings(int $id, array $old, array $new): void
+    {
+        $backup = [];
+        foreach (['backup_interval', 'backup_copies'] as $field) {
+            if (array_key_exists($field, $new) && (string) $new[$field] !== (string) ($old[$field] ?? '')) {
+                $backup[$field] = $field === 'backup_copies' ? (int) $new[$field] : $new[$field];
+            }
+        }
+        if ($backup !== []) {
+            foreach (DB::table('web_database')->where('parent_domain_id', $id)->pluck('database_id') as $databaseId) {
+                $this->datalog->updateRecord('web_database', 'database_id', (int) $databaseId, $backup);
+            }
+        }
+    }
+
+    /** The traffic statistics of a renamed website go to its new name (ISPConfig 3.4 tools_sites::rename_web_traffic). */
+    private function renameWebTraffic(string $old, string $new): void
+    {
+        if ($old === '' || $new === '' || $old === $new || ! Schema::hasTable('web_traffic')) {
+            return;
+        }
+        DB::table('web_traffic')->where('hostname', $new)->delete();
+        DB::table('web_traffic')->where('hostname', $old)->update(['hostname' => $new]);
+    }
+
+    /**
+     * The document root of a website from the server's `website_path` (ISPConfig sites_web_vhost_domain_plugin).
+     *
+     * @param  array<string, mixed>  $webConfig
+     */
+    private function documentRoot(array $webConfig, int $websiteId, int $clientId): string
+    {
+        $root = (string) ($webConfig['website_path'] ?? '');
+        $root = str_replace('[website_id]', (string) $websiteId, $root);
+        foreach ([1, 2, 3, 4] as $level) {
+            $root = str_replace("[website_idhash_{$level}]", $this->idHash($websiteId, $level), $root);
+        }
+        $root = str_replace('[client_id]', (string) $clientId, $root);
+        foreach ([1, 2, 3, 4] as $level) {
+            $root = str_replace("[client_idhash_{$level}]", $this->idHash($clientId, $level), $root);
+        }
+
+        return $root;
+    }
+
+    /** A path below the old document root moved below the new one, null when it is not below it (ISPConfig 3.4). */
+    private function moveDocumentRoot(string $path, string $oldRoot, string $newRoot): ?string
+    {
+        if ($oldRoot === '' || str_contains('/'.$path.'/', '/../')) {
+            return null;
+        }
+
+        return $path === $oldRoot || str_starts_with($path, $oldRoot.'/') ? $newRoot.substr($path, strlen($oldRoot)) : null;
+    }
+
+    /** Every path of a colon separated list that is below the old document root, moved below the new one. */
+    private function moveDocumentRootList(string $paths, string $oldRoot, string $newRoot): string
+    {
+        return implode(':', array_map(fn (string $path): string => $this->moveDocumentRoot($path, $oldRoot, $newRoot) ?? $path, explode(':', $paths)));
     }
 
     /**
@@ -348,17 +520,53 @@ class WebDomainService
      * WebDAV and shell users, cron jobs, protected folders and their users,
      * child domains, databases and their users get the website's owner, so the
      * previous owner keeps no access to them; the records of its vhost
-     * subdomains and vhost aliases too. The files stay in place.
+     * subdomains and vhost aliases too. FTP and shell users get the website's
+     * user, group and moved folder, cron jobs the cron type of the new owner,
+     * and the vhost subdomains and aliases the website's document root, users
+     * and open_basedir.
+     *
+     * @param  array<string, mixed>  $old  the website before the move
      */
-    private function moveRecordsToOwner(WebDomain $domain): void
+    private function moveRecordsToOwner(WebDomain $domain, array $old): void
     {
         $owner = ['sys_userid' => (int) $domain->getAttribute('sys_userid'), 'sys_groupid' => (int) $domain->getAttribute('sys_groupid')];
         $sites = $this->siteFamily((int) $domain->getKey());
-        $children = [
-            'ftp_user' => 'ftp_user_id', 'webdav_user' => 'webdav_user_id', 'web_folder' => 'web_folder_id',
-            'shell_user' => 'shell_user_id', 'cron' => 'id', 'web_domain' => 'domain_id', 'web_database' => 'database_id',
-        ];
+        $site = $domain->getAttributes();
+        $root = (string) ($site['document_root'] ?? '');
+        $oldRoot = (string) ($old['document_root'] ?? '');
+        $webConfig = $this->config->serverConfig((int) ($site['server_id'] ?? 0), 'web');
+        $limit = DB::table('sys_group')->join('client', 'client.client_id', '=', 'sys_group.client_id')
+            ->where('sys_group.groupid', $owner['sys_groupid'])->value('client.limit_cron_type');
+        $cronType = $limit === null || $limit === 'full' ? 'full' : 'chrooted';
 
+        foreach (DB::table('ftp_user')->whereIn('parent_domain_id', $sites)->get(['ftp_user_id', 'dir']) as $row) {
+            $this->datalog->updateRecord('ftp_user', 'ftp_user_id', (int) $row->ftp_user_id, $owner + [
+                'uid' => $site['system_user'], 'gid' => $site['system_group'], 'dir' => $this->moveDocumentRoot((string) $row->dir, $oldRoot, $root) ?? $root,
+            ]);
+        }
+        foreach (DB::table('shell_user')->whereIn('parent_domain_id', $sites)->get(['shell_user_id', 'dir']) as $row) {
+            $this->datalog->updateRecord('shell_user', 'shell_user_id', (int) $row->shell_user_id, $owner + [
+                'puser' => $site['system_user'], 'pgroup' => $site['system_group'], 'dir' => $this->moveDocumentRoot((string) $row->dir, $oldRoot, $root) ?? $root,
+            ]);
+        }
+        foreach (DB::table('cron')->whereIn('parent_domain_id', $sites)->get(['id', 'type']) as $row) {
+            $this->datalog->updateRecord('cron', 'id', (int) $row->id, $owner + ($row->type !== 'url' ? ['type' => $cronType] : []));
+        }
+        foreach (DB::table('web_domain')->whereIn('parent_domain_id', $sites)->where('domain_id', '!=', (int) $domain->getKey())->get(['domain_id', 'domain', 'type', 'web_folder']) as $row) {
+            $columns = $owner;
+            if (in_array($row->type, ['vhostsubdomain', 'vhostalias'], true)) {
+                $basedir = str_replace('[website_path]/web', $root.'/'.$row->web_folder, (string) ($webConfig['php_open_basedir'] ?? ''));
+                $basedir = str_replace('[website_domain]/web', $row->domain.'/'.$row->web_folder, $basedir);
+                $basedir = str_replace('[website_path]', $root, $basedir);
+                $columns += [
+                    'document_root' => $root, 'php_open_basedir' => str_replace('[website_domain]', (string) $row->domain, $basedir),
+                    'system_user' => $site['system_user'], 'system_group' => $site['system_group'],
+                ];
+            }
+            $this->datalog->updateRecord('web_domain', 'domain_id', (int) $row->domain_id, $columns);
+        }
+
+        $children = ['webdav_user' => 'webdav_user_id', 'web_folder' => 'web_folder_id', 'web_database' => 'database_id'];
         foreach ($children as $table => $key) {
             foreach (DB::table($table)->whereIn('parent_domain_id', $sites)->pluck($key) as $childId) {
                 $this->datalog->updateRecord($table, $key, (int) $childId, $owner);

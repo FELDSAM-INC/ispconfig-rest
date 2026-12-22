@@ -835,7 +835,12 @@ properties:
       and their users, child domains, databases and database users move to the
       new owner with it (ISPConfig 3.4), also those of its vhost children, so the
       previous owner keeps no access. A website whose database user also serves a
-      database of another website is not moved (422). The files stay where they are.
+      database of another website is not moved (422). The website gets the new
+      client's group (`system_group`) and the document root of the server's
+      `website_path` for it, so the server moves the files; open_basedir paths,
+      FTP and shell user folders below the old document root move along, FTP
+      and shell users get the website's user and group, vhost children the new
+      document root, and cron jobs (not URL jobs) the new owner's cron type.
     example: 10
 
   sys_perm_user:

@@ -137,7 +137,9 @@ class DatalogService
 
         app(AliasServicesService::class)->assertDnsWrite($table, $oldRecord, array_merge($oldRecord, $data));
         app(AliasServicesService::class)->assertWebsiteIdentity($table, $oldRecord, array_merge($oldRecord, $data));
-        DB::table($table)->where($primaryKey, $id)->update($data);
+        if ($data !== []) {
+            DB::table($table)->where($primaryKey, $id)->update($data);
+        }
 
         $newRecord = (array) DB::table($table)->where($primaryKey, $id)->first();
 

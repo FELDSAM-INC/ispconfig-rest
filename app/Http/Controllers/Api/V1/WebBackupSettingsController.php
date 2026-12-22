@@ -7,6 +7,7 @@ use App\Http\Requests\UpdateWebBackupSettingsRequest;
 use App\Models\WebDomain;
 use App\Services\LockedClientGuard;
 use App\Services\WebBackupService;
+use App\Services\WebDomainService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
@@ -62,7 +63,11 @@ class WebBackupSettingsController extends Controller
         }
 
         if ($native !== []) {
-            DB::transaction(fn () => $webDomain->forceFill($native)->save());
+            $old = $webDomain->getRawOriginal();
+            DB::transaction(function () use ($webDomain, $native, $old): void {
+                $webDomain->forceFill($native)->save();
+                app(WebDomainService::class)->propagateBackupSettings((int) $webDomain->getKey(), $old, $webDomain->getAttributes());
+            });
         }
 
         return response()->json($this->backups->settingsRepresentation($webDomain->refresh()));

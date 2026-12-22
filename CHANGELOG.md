@@ -66,6 +66,10 @@ the HTTP API remains under `/api/v1`.
   delivered other customers' mail for gmail.com into it. The API reads ISPConfig's `security/domain.blacklist` (or
   `.custom`) when it can; ISPConfig 3.4 keeps the folder unreadable for the API, and ISPConfig 3.3 has no list, so then
   the list ISPConfig 3.4 ships applies. `API_DOMAIN_BLACKLIST` points to an own copy. Records keep the names they have.
+- A website moved to another client (admin) now also gets the client's group and document root, so the server moves
+  the files; open_basedir, FTP and shell folders move along, FTP and shell users get the website's user and group,
+  vhost children the new document root, and cron jobs the new owner's cron type (ISPConfig 3.4). Before, the files
+  stayed in the previous client's group, readable for the previous client's other websites.
 - Deletes take along the records ISPConfig 3.4 deletes with them, which otherwise served the next record of the same
   name, also one of another client:
   - a mailbox: the spam filter user of its address with its white- and blacklist entries, its filters and the
@@ -109,6 +113,11 @@ the HTTP API remains under `/api/v1`.
 
 ### Fixed
 
+- Website updates take along what ISPConfig 3.4 updates with them: a rename renames the subdomains, vhost subdomains
+  and vhost aliases below the old name, the SSL domain, the name in open_basedir and the traffic statistics; backup
+  interval and copies go to the website's databases (also through `backup-settings`), a new address to its vhost
+  children, a new PHP version writes the shell users and cron jobs with placeholders again (#7123); an empty
+  AllowOverride or open_basedir gets the server's default.
 - A website save by a client or reseller key keeps the stored values of the settings its plan hides (SSL, Let's
   Encrypt, CGI, SSI, Perl, Ruby, Python, error documents, directive snippet), as ISPConfig does. Before, the save
   switched off SSL and Let's Encrypt an administrator had enabled for the client. A new website still gets the plan's
