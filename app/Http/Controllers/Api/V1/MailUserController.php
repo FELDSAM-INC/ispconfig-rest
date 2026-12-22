@@ -125,7 +125,7 @@ class MailUserController extends Controller
     public function destroy(MailUser $mailUser): Response
     {
         DB::transaction(function () use ($mailUser): void {
-            $mailUser->delete();
+            $this->service->deleteWithRecords($mailUser);
         });
 
         return response()->noContent();

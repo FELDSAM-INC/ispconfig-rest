@@ -43,7 +43,9 @@ class ClientService
     /**
      * Legacy client_del.php table list (table => primary key column):
      * every record with the client group's sys_groupid is datalog-deleted.
-     * Primary keys verified against ispconfig3.sql.
+     * Primary keys verified against ispconfig3.sql. mail_transport,
+     * spamfilter_policy and webdav_user follow ISPConfig 3.3.3+: a transport
+     * left behind would route the mail of the domain's next owner.
      *
      * @var array<string, string>
      */
@@ -63,10 +65,13 @@ class ClientService
         'mail_user' => 'mailuser_id',
         'mail_user_filter' => 'filter_id',
         'mail_domain' => 'domain_id',
+        'mail_transport' => 'transport_id',
         'shell_user' => 'shell_user_id',
         'spamfilter_users' => 'id',
         'spamfilter_wblist' => 'wblist_id',
+        'spamfilter_policy' => 'id',
         'support_message' => 'support_message_id',
+        'webdav_user' => 'webdav_user_id',
         'web_domain' => 'domain_id',
         'web_folder' => 'web_folder_id',
         'web_folder_user' => 'web_folder_user_id',

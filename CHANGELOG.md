@@ -66,6 +66,16 @@ the HTTP API remains under `/api/v1`.
   delivered other customers' mail for gmail.com into it. The API reads ISPConfig's `security/domain.blacklist` (or
   `.custom`) when it can; ISPConfig 3.4 keeps the folder unreadable for the API, and ISPConfig 3.3 has no list, so then
   the list ISPConfig 3.4 ships applies. `API_DOMAIN_BLACKLIST` points to an own copy. Records keep the names they have.
+- Deletes take along the records ISPConfig 3.4 deletes with them, which otherwise served the next record of the same
+  name, also one of another client:
+  - a mailbox: the spam filter user of its address with its white- and blacklist entries, its filters and the
+    fetchmail accounts that deliver into it (before, a later mailbox of the address received the fetched mail);
+  - a client: its transports, spam filter policies and WebDAV users (before, a transport kept routing the mail of the
+    domain's next owner);
+  - a mail domain: the filters of its mailboxes and its mailing lists; aliases of other owners that point to the
+    domain are kept, as in the panel (before, an admin delete removed them);
+  - a website or child domain: the protected folders of the child domains with their users, and the traffic
+    statistics of the site and its child domains.
 
 ### Upgrade notes
 

@@ -552,15 +552,25 @@ class MailDomainApiTest extends TestCase
             'server_id' => 1, 'source' => 'alias@example.com', 'destination' => 'ext@other.tld', 'type' => 'alias',
         ], 'forwarding_id');
         $aliasDomainId = (int) DB::table('mail_forwarding')->insertGetId([
-            'server_id' => 1, 'source' => '@aliased.tld', 'destination' => '@example.com', 'type' => 'aliasdomain',
+            'sys_groupid' => 1, 'server_id' => 1, 'source' => '@aliased.tld', 'destination' => '@example.com', 'type' => 'aliasdomain',
         ], 'forwarding_id');
         // Legacy keeps 'forward'-type rows that merely POINT to the domain.
         $keptForwardId = (int) DB::table('mail_forwarding')->insertGetId([
             'server_id' => 1, 'source' => 'fwd@other.tld', 'destination' => 'in@example.com', 'type' => 'forward',
         ], 'forwarding_id');
+        // ISPConfig 3.4 keeps the aliases of other owners that point to the domain.
+        $otherOwnersAliasId = (int) DB::table('mail_forwarding')->insertGetId([
+            'sys_groupid' => 2, 'server_id' => 1, 'source' => 'theirs@other.tld', 'destination' => 'in@example.com', 'type' => 'alias',
+        ], 'forwarding_id');
         $fetchId = (int) DB::table('mail_get')->insertGetId([
             'server_id' => 1, 'destination' => 'box@example.com',
         ], 'mailget_id');
+        $filterId = (int) DB::table('mail_user_filter')->insertGetId([
+            'mailuser_id' => $mailboxId, 'rulename' => 'spam', 'source' => 'Subject', 'searchterm' => 'x', 'op' => 'contains', 'action' => 'delete', 'target' => '',
+        ], 'filter_id');
+        $listId = (int) DB::table('mail_mailinglist')->insertGetId([
+            'server_id' => 1, 'domain' => 'example.com', 'listname' => 'news', 'email' => 'owner@example.com', 'password' => 'x',
+        ], 'mailinglist_id');
         $sfUserId = (int) DB::table('spamfilter_users')->insertGetId([
             'server_id' => 1, 'email' => '@example.com', 'fullname' => '@example.com', 'local' => 'Y',
         ], 'id');
@@ -576,6 +586,7 @@ class MailDomainApiTest extends TestCase
         $this->assertDatabaseMissing('mail_forwarding', ['forwarding_id' => $aliasId]);
         $this->assertDatabaseMissing('mail_forwarding', ['forwarding_id' => $aliasDomainId]);
         $this->assertDatabaseHas('mail_forwarding', ['forwarding_id' => $keptForwardId]); // survives
+        $this->assertDatabaseHas('mail_forwarding', ['forwarding_id' => $otherOwnersAliasId]);
         $this->assertDatabaseMissing('mail_get', ['mailget_id' => $fetchId]);
         $this->assertDatabaseMissing('spamfilter_users', ['id' => $sfUserId]);
         $this->assertDatabaseMissing('spamfilter_wblist', ['wblist_id' => $wblistId]);
@@ -585,9 +596,11 @@ class MailDomainApiTest extends TestCase
             ['mail_forwarding', 'forwarding_id:'.$aliasId],
             ['mail_forwarding', 'forwarding_id:'.$aliasDomainId],
             ['mail_get', 'mailget_id:'.$fetchId],
+            ['mail_user_filter', 'filter_id:'.$filterId],
             ['mail_user', 'mailuser_id:'.$mailboxId],
             ['spamfilter_wblist', 'wblist_id:'.$wblistId],
             ['spamfilter_users', 'id:'.$sfUserId],
+            ['mail_mailinglist', 'mailinglist_id:'.$listId],
             ['mail_domain', 'domain_id:'.$id],
         ];
 

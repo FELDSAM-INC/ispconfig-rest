@@ -210,8 +210,9 @@
       Alias DNS/mail coordination is available through `dns_sync` and `mail_service`
       (spec 045). Sending either creates/reuses a DNS zone atomically with the alias.
       Managed aliases cannot be renamed, reparented or assigned to another owner (409).
-      Deletes a web child domain by ID. The web server configuration is
-      updated asynchronously. This action cannot be undone.
+      Deletes a web child domain by ID, with its protected folders, their
+      folder users and its traffic statistics. The web server configuration
+      is updated asynchronously. This action cannot be undone.
     parameters:
       - name: id
         in: path

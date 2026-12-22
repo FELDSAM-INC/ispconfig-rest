@@ -238,6 +238,7 @@ class SystemSchema
             Schema::create('mail_mailinglist', function (Blueprint $table): void {
                 $table->increments('mailinglist_id');
                 $table->unsignedInteger('server_id')->default(0);
+                $table->string('domain')->default('');
                 $table->string('listname', 64)->default('');
             });
         }

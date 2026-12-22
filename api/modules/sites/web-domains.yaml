@@ -267,7 +267,9 @@
         deleted
       - FTP users, shell users, cron jobs, WebDAV users and backup records
         of the site are deleted
-      - protected folders and their folder users are deleted
+      - protected folders and their folder users are deleted, also those of
+        the child domains, and the traffic statistics of the site and its
+        child domains
       - databases are **detached** (their `parent_domain_id` is set to 0),
         not deleted
 

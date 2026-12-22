@@ -10,6 +10,7 @@ use App\Support\IspContext;
 use App\Support\LegacyCrypt;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
@@ -425,6 +426,7 @@ class WebDomainService
                 ->where('type', '!=', 'vhost')
                 ->pluck('domain_id');
             foreach ($children as $childId) {
+                $this->deleteFoldersAndTraffic((int) $childId);
                 $this->datalog->deleteRecord('web_domain', 'domain_id', $childId);
                 $this->hooks->runDeleted(WebDomain::class, (int) $childId);
             }
@@ -455,6 +457,19 @@ class WebDomainService
             }
         }
 
+        $this->deleteFoldersAndTraffic($id);
+
+        $domain->delete();
+        $this->hooks->runDeleted(WebDomain::class, $id);
+    }
+
+    /**
+     * The protected folders of a website or child domain with their users, and its traffic statistics, before the
+     * record itself is deleted (ISPConfig 3.4 tools_sites::delete_web_domain_children). The statistics would otherwise
+     * count for the next website of the same name.
+     */
+    public function deleteFoldersAndTraffic(int $id): void
+    {
         $folders = DB::table('web_folder')->where('parent_domain_id', $id)->pluck('web_folder_id');
         foreach ($folders as $folderId) {
             foreach (DB::table('web_folder_user')->where('web_folder_id', $folderId)->pluck('web_folder_user_id') as $folderUserId) {
@@ -463,8 +478,10 @@ class WebDomainService
             $this->datalog->deleteRecord('web_folder', 'web_folder_id', $folderId);
         }
 
-        $domain->delete();
-        $this->hooks->runDeleted(WebDomain::class, $id);
+        $name = (string) DB::table('web_domain')->where('domain_id', $id)->value('domain');
+        if ($name !== '' && Schema::hasTable('web_traffic')) {
+            DB::table('web_traffic')->where('hostname', $name)->delete();
+        }
     }
 
     /**

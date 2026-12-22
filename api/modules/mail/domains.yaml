@@ -221,13 +221,16 @@
     description: |
       Deletes a mail domain by ID.
 
-      ### Cascade (legacy parity)
+      ### Cascade (ISPConfig 3.4 parity)
       Deleting a mail domain also deletes its dependent records — mailboxes
-      (`mail_user`), forwards/aliases/catchalls and alias domains
-      (`mail_forwarding`), fetchmail entries (`mail_get`) and spamfilter
-      users with their white/blacklist entries (`spamfilter_users`,
-      `spamfilter_wblist`) — mirroring legacy `mail_domain_del.php`.
-      This action cannot be undone.
+      with their filters (`mail_user`, `mail_user_filter`), forwards and
+      the domain owner's aliases, catchalls and alias domains pointing to it
+      (`mail_forwarding`), fetchmail entries (`mail_get`), spamfilter users
+      with their white/blacklist entries (`spamfilter_users`,
+      `spamfilter_wblist`) and the domain's mailing lists
+      (`mail_mailinglist`) — mirroring `tools_mail::delete_mail_domain_records`.
+      Aliases of other owners that point to the domain are kept, as in the
+      panel. This action cannot be undone.
     parameters:
       - name: id
         in: path

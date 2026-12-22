@@ -111,6 +111,38 @@ class MailSchema
             });
         }
 
+        if (! Schema::hasTable('mail_user_filter')) {
+            Schema::create('mail_user_filter', function (Blueprint $table): void {
+                $table->increments('filter_id');
+                $table->unsignedInteger('sys_userid')->default(0);
+                $table->unsignedInteger('sys_groupid')->default(0);
+                $table->unsignedInteger('mailuser_id')->default(0);
+                $table->string('rulename', 64)->default('');
+                $table->string('source')->default('');
+                $table->string('searchterm')->default('');
+                $table->string('op')->default('');
+                $table->string('action')->default('');
+                $table->string('target')->default('');
+                $table->string('active', 1)->default('y');
+            });
+        }
+
+        if (! Schema::hasTable('mail_mailinglist')) {
+            Schema::create('mail_mailinglist', function (Blueprint $table): void {
+                $table->increments('mailinglist_id');
+                $table->unsignedInteger('sys_userid')->default(0);
+                $table->unsignedInteger('sys_groupid')->default(0);
+                $table->string('sys_perm_user', 5)->default('');
+                $table->string('sys_perm_group', 5)->default('');
+                $table->string('sys_perm_other', 5)->default('');
+                $table->unsignedInteger('server_id')->default(0);
+                $table->string('domain')->default('');
+                $table->string('listname', 64)->default('');
+                $table->string('email')->default('');
+                $table->string('password')->default('');
+            });
+        }
+
         // DKIM DNS side effects (mail_domain_edit.php::update_dns) touch the
         // DNS module's tables, so the mail schema needs them too.
         if (! Schema::hasTable('dns_soa')) {

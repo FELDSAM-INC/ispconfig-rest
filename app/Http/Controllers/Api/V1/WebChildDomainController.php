@@ -11,6 +11,7 @@ use App\Services\AliasClientDomainService;
 use App\Services\AliasServicesService;
 use App\Services\DatalogService;
 use App\Services\SitesService;
+use App\Services\WebDomainService;
 use App\Support\DomainOwnership;
 use App\Support\IspContext;
 use Illuminate\Http\JsonResponse;
@@ -162,6 +163,7 @@ class WebChildDomainController extends Controller
     public function destroy(WebChildDomain $webChildDomain): Response
     {
         DB::transaction(function () use ($webChildDomain): void {
+            app(WebDomainService::class)->deleteFoldersAndTraffic((int) $webChildDomain->getKey());
             $webChildDomain->delete();
         });
 

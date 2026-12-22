@@ -45,7 +45,39 @@ class MailUserService
     public function __construct(
         protected ServerIniConfigService $serverConfig,
         protected IspContext $context,
+        protected DatalogService $datalog,
     ) {}
+
+    /**
+     * Deletes a mailbox with the records that belong to it (ISPConfig 3.4
+     * tools_mail::delete_mail_user_records): the spamfilter user of its address
+     * with its white- and blacklist entries, its filters and the fetchmail
+     * accounts that deliver into it. Left behind, they would serve the next
+     * mailbox with the same address, also one of another client.
+     */
+    public function deleteWithRecords(MailUser $user): void
+    {
+        $attributes = $user->getAttributes();
+        $email = (string) $attributes['email'];
+
+        $spamfilterUser = DB::table('spamfilter_users')->where('email', $email)->value('id');
+        if ($spamfilterUser !== null) {
+            foreach (DB::table('spamfilter_wblist')->where('rid', $spamfilterUser)->pluck('wblist_id') as $id) {
+                $this->datalog->deleteRecord('spamfilter_wblist', 'wblist_id', $id);
+            }
+            $this->datalog->deleteRecord('spamfilter_users', 'id', $spamfilterUser);
+        }
+
+        foreach (DB::table('mail_user_filter')->where('mailuser_id', $user->getKey())->pluck('filter_id') as $id) {
+            $this->datalog->deleteRecord('mail_user_filter', 'filter_id', $id);
+        }
+
+        foreach (DB::table('mail_get')->where('destination', $email)->pluck('mailget_id') as $id) {
+            $this->datalog->deleteRecord('mail_get', 'mailget_id', $id);
+        }
+
+        $user->delete();
+    }
 
     /**
      * The mail_domain row for an email's domain part; 400 when the domain is

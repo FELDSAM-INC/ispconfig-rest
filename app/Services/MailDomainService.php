@@ -6,6 +6,7 @@ use App\Models\MailDomain;
 use App\Support\IspContext;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Business logic and legacy side effects for mail domains, mirroring
@@ -126,35 +127,36 @@ class MailDomainService
     }
 
     /**
-     * Delete the domain with the legacy cascade
-     * (mail_domain_del.php::onBeforeDelete()), everything datalogged:
+     * Delete the domain with the cascade of ISPConfig 3.4
+     * (tools_mail::delete_mail_domain_records), everything datalogged:
      *
-     *  1. mail_forwarding rows whose source belongs to the domain, or whose
-     *     destination does for every type except 'forward' — this covers
-     *     aliases, catchalls and alias domains referencing the domain;
+     *  1. mail_forwarding rows of the domain's server whose source belongs to
+     *     the domain, and the domain owner's aliases, catchalls and alias
+     *     domains whose destination does (every type except 'forward'). The
+     *     aliases of other owners stay, as in the panel;
      *  2. mail_get rows fetching into the domain;
-     *  3. mail_user mailboxes of the domain;
+     *  3. mail_user mailboxes of the domain, each preceded by its filters;
      *  4. spamfilter_users of the domain, each preceded by its
      *     spamfilter_wblist entries;
-     *  5. finally the mail_domain row itself.
-     *
-     * Legacy also loops over mail_mailinglist rows, but reads the id from a
-     * column its SELECT never returns ($rec['id'] vs mailinglist_id), so
-     * that branch is a no-op upstream; the contract does not promise
-     * mailing-list deletion, so it is intentionally not replicated.
+     *  5. the mailing lists of the domain;
+     *  6. finally the mail_domain row itself.
      */
     public function deleteWithCascade(MailDomain $domain): void
     {
-        $domainName = $domain->getAttributes()['domain'];
+        $attributes = $domain->getAttributes();
+        $domainName = $attributes['domain'];
+        $serverId = (int) $attributes['server_id'];
         $like = '%@'.$domainName; // legacy uses the raw LIKE pattern, unescaped
 
         $forwardings = $this->deletableRows('mail_forwarding')
-            ->where(function ($query) use ($like) {
-                $query->where('source', 'like', $like)
-                    ->orWhere(function ($destination) use ($like) {
-                        $destination->where('destination', 'like', $like)
-                            ->where('type', '!=', 'forward');
-                    });
+            ->where(function ($query) use ($like, $serverId, $attributes) {
+                $query->where(function ($source) use ($like, $serverId) {
+                    $source->where('source', 'like', $like)->where('server_id', $serverId);
+                })->orWhere(function ($destination) use ($like, $attributes) {
+                    $destination->where('destination', 'like', $like)
+                        ->where('type', '!=', 'forward')
+                        ->where('sys_groupid', (int) $attributes['sys_groupid']);
+                });
             })
             ->pluck('forwarding_id');
 
@@ -162,19 +164,25 @@ class MailDomainService
             $this->datalog->deleteRecord('mail_forwarding', 'forwarding_id', $id);
         }
 
-        $fetchers = $this->deletableRows('mail_get')->where('destination', 'like', $like)->pluck('mailget_id');
+        $fetchers = $this->deletableRows('mail_get')->where('destination', 'like', $like)->where('server_id', $serverId)->pluck('mailget_id');
 
         foreach ($fetchers as $id) {
             $this->datalog->deleteRecord('mail_get', 'mailget_id', $id);
         }
 
-        $mailboxes = $this->deletableRows('mail_user')->where('email', 'like', $like)->pluck('mailuser_id');
+        $mailboxes = $this->deletableRows('mail_user')->where('email', 'like', $like)->where('server_id', $serverId)->pluck('mailuser_id');
 
         foreach ($mailboxes as $id) {
+            if (Schema::hasTable('mail_user_filter')) {
+                foreach (DB::table('mail_user_filter')->where('mailuser_id', $id)->pluck('filter_id') as $filterId) {
+                    $this->datalog->deleteRecord('mail_user_filter', 'filter_id', $filterId);
+                }
+            }
+
             $this->datalog->deleteRecord('mail_user', 'mailuser_id', $id);
         }
 
-        $spamfilterUsers = $this->deletableRows('spamfilter_users')->where('email', 'like', $like)->pluck('id');
+        $spamfilterUsers = $this->deletableRows('spamfilter_users')->where('email', 'like', $like)->where('server_id', $serverId)->pluck('id');
 
         foreach ($spamfilterUsers as $id) {
             $wblists = $this->deletableRows('spamfilter_wblist')->where('rid', $id)->pluck('wblist_id');
@@ -184,6 +192,14 @@ class MailDomainService
             }
 
             $this->datalog->deleteRecord('spamfilter_users', 'id', $id);
+        }
+
+        if (Schema::hasTable('mail_mailinglist')) {
+            $lists = $this->deletableRows('mail_mailinglist')->where('domain', $domainName)->where('server_id', $serverId)->pluck('mailinglist_id');
+
+            foreach ($lists as $id) {
+                $this->datalog->deleteRecord('mail_mailinglist', 'mailinglist_id', $id);
+            }
         }
 
         $domain->delete();

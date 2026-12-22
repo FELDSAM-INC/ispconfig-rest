@@ -208,6 +208,12 @@
       Deletes a mail user by ID (datalog delete; the mail server removes the
       maildir asynchronously).
 
+      ### Cascade (ISPConfig 3.4 parity)
+      The spamfilter user of the address with its white/blacklist entries,
+      the mailbox's filters and the fetchmail accounts that deliver into it
+      are deleted with it, so they never serve a later mailbox of the same
+      address.
+
       ### Notes
       - Forwards or aliases pointing at the deleted address are NOT removed
         (legacy parity)
